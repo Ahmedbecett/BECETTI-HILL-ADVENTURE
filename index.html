@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1622" />
+  <title>BECETTI HILL ADVENTURE</title>
+  <link rel="icon" href="/Assets/UI/emblem.png" />
+  <link rel="stylesheet" href="src/style.css" />
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- ======================= LOADING ======================= -->
+  <div id="screen-loading" class="screen active">
+    <div class="loading-inner">
+      <img class="logo-img" src="/Assets/UI/logo.png" alt="BECETTI HILL ADVENTURE" />
+      <div class="loading-bar"><div id="loading-fill"></div></div>
+      <div id="loading-text" class="loading-text">Loading BECETTI HILL ADVENTURE…</div>
+    </div>
+  </div>
+
+  <!-- ======================= MAIN MENU ======================= -->
+  <div id="screen-main" class="screen">
+    <div class="menu-top">
+      <img class="logo-img small" src="/Assets/UI/logo.png" alt="BECETTI HILL ADVENTURE" />
+      <div class="wallet">
+        <span class="wallet-item"><img src="/Assets/Icons/coin.png" alt="" /><b id="menu-coins">0</b></span>
+      </div>
+    </div>
+    <div class="menu-buttons">
+      <button class="btn btn-primary btn-big" id="btn-play"><img src="/Assets/Icons/play.png" alt="" /> PLAY</button>
+      <button class="btn" id="btn-garage"><img src="/Assets/Icons/cart.png" alt="" /> GARAGE</button>
+      <button class="btn" id="btn-daily"><img src="/Assets/Icons/crown.png" alt="" /> DAILY CHALLENGES</button>
+      <button class="btn" id="btn-achievements"><img src="/Assets/Icons/trophy.png" alt="" /> ACHIEVEMENTS</button>
+      <button class="btn" id="btn-stats"><img src="/Assets/Icons/speedometer.png" alt="" /> STATISTICS</button>
+      <button class="btn" id="btn-settings"><img src="/Assets/Icons/gear.png" alt="" /> SETTINGS</button>
+    </div>
+    <div class="menu-footer">
+      <span>BECETTI</span> · <span id="menu-version">v1.0</span> · Developer &amp; Publisher: BECETTI
+    </div>
+  </div>
+
+  <!-- ======================= WORLD SELECT ======================= -->
+  <div id="screen-worlds" class="screen">
+    <div class="panel">
+      <div class="panel-head">
+        <button class="btn btn-icon back-btn" data-back="main"><img src="/Assets/Icons/back.png" alt="Back" /></button>
+        <img class="logo-img tiny" src="/Assets/UI/emblem.png" alt="BECETTI" />
+        <h2>SELECT WORLD</h2>
+        <div class="wallet"><span class="wallet-item"><img src="/Assets/Icons/coin.png" alt="" /><b class="wallet-coins">0</b></span></div>
+      </div>
+      <div id="world-grid" class="world-grid"></div>
+    </div>
+  </div>
+
+  <!-- ======================= STAGE SELECT ======================= -->
+  <div id="screen-stages" class="screen">
+    <div class="panel">
+      <div class="panel-head">
+        <button class="btn btn-icon back-btn" data-back="worlds"><img src="/Assets/Icons/back.png" alt="Back" /></button>
+        <img class="logo-img tiny" src="/Assets/UI/emblem.png" alt="BECETTI" />
+        <h2 id="stages-title">STAGES</h2>
+        <div class="wallet"><span class="wallet-item"><img src="/Assets/Icons/coin.png" alt="" /><b class="wallet-coins">0</b></span></div>
+      </div>
+      <div id="stage-list" class="stage-list"></div>
+    </div>
+  </div>
+
+  <!-- ======================= GARAGE ======================= -->
+  <div id="screen-garage" class="screen transparent">
+    <div class="garage-top">
+      <button class="btn btn-icon back-btn" data-back="main"><img src="/Assets/Icons/back.png" alt="Back" /></button>
+      <img class="logo-img tiny" src="/Assets/UI/emblem.png" alt="BECETTI" />
+      <h2>GARAGE</h2>
+      <div class="wallet"><span class="wallet-item"><img src="/Assets/Icons/coin.png" alt="" /><b class="wallet-coins">0</b></span></div>
+    </div>
+    <div class="garage-bottom">
+      <div class="garage-left">
+        <div id="garage-cars" class="car-list"></div>
+      </div>
+      <div class="garage-right">
+        <div class="garage-tabs">
+          <button class="tab active" data-tab="upgrades">UPGRADES</button>
+          <button class="tab" data-tab="custom">CUSTOMIZE</button>
+        </div>
+        <div id="garage-panel" class="garage-panel"></div>
+      </div>
+    </div>
+    <div class="garage-hint">Drag to rotate · Scroll to zoom</div>
+  </div>
+
+  <!-- ======================= SETTINGS ======================= -->
+  <div id="screen-settings" class="screen">
+    <div class="panel">
+      <div class="panel-head">
+        <button class="btn btn-icon back-btn" data-back="main"><img src="/Assets/Icons/back.png" alt="Back" /></button>
+        <img class="logo-img tiny" src="/Assets/UI/emblem.png" alt="BECETTI" />
+        <h2>SETTINGS</h2><span></span>
+      </div>
+      <div class="settings-body" id="settings-body"></div>
+    </div>
+  </div>
+
+  <!-- ======================= ACHIEVEMENTS ======================= -->
+  <div id="screen-achievements" class="screen">
+    <div class="panel">
+      <div class="panel-head">
+        <button class="btn btn-icon back-btn" data-back="main"><img src="/Assets/Icons/back.png" alt="Back" /></button>
+        <img class="logo-img tiny" src="/Assets/UI/emblem.png" alt="BECETTI" />
+        <h2>ACHIEVEMENTS</h2><span></span>
+      </div>
+      <div id="ach-list" class="ach-list"></div>
+    </div>
+  </div>
+
+  <!-- ======================= STATISTICS ======================= -->
+  <div id="screen-stats" class="screen">
+    <div class="panel">
+      <div class="panel-head">
+        <button class="btn btn-icon back-btn" data-back="main"><img src="/Assets/Icons/back.png" alt="Back" /></button>
+        <img class="logo-img tiny" src="/Assets/UI/emblem.png" alt="BECETTI" />
+        <h2>STATISTICS</h2><span></span>
+      </div>
+      <div id="stats-body" class="stats-body"></div>
+    </div>
+  </div>
+
+  <!-- ======================= DAILY ======================= -->
+  <div id="screen-daily" class="screen">
+    <div class="panel">
+      <div class="panel-head">
+        <button class="btn btn-icon back-btn" data-back="main"><img src="/Assets/Icons/back.png" alt="Back" /></button>
+        <img class="logo-img tiny" src="/Assets/UI/emblem.png" alt="BECETTI" />
+        <h2>DAILY CHALLENGES</h2><span></span>
+      </div>
+      <div id="daily-list" class="daily-list"></div>
+    </div>
+  </div>
+
+  <!-- ======================= HUD ======================= -->
+  <div id="screen-hud" class="screen hud">
+    <div class="hud-top">
+      <button class="btn btn-icon" id="btn-pause"><img src="/Assets/Icons/pause.png" alt="Pause" /></button>
+      <div class="hud-stat"><span class="hud-label">DISTANCE</span><b id="hud-distance">0 m</b></div>
+      <div class="hud-stat"><span class="hud-label">BEST</span><b id="hud-best">0 m</b></div>
+      <div class="hud-stat"><span class="hud-label">COINS</span><b id="hud-coins">0</b></div>
+      <div class="hud-speed"><span id="hud-speed">0</span><small>km/h</small></div>
+    </div>
+    <div class="hud-progress"><div id="hud-progress-fill"></div><div id="hud-progress-marker"></div></div>
+    <div class="hud-fuel">
+      <img src="/Assets/Icons/fuel.png" alt="" />
+      <div class="fuel-bar"><div id="hud-fuel-fill"></div></div>
+    </div>
+    <div class="hud-stage" id="hud-stage">STAGE 1 · GREEN HILLS</div>
+    <div class="hud-air" id="hud-air">AIRBORNE</div>
+    <div class="hud-center-msg" id="hud-msg"></div>
+  </div>
+
+  <!-- ======================= TOUCH CONTROLS ======================= -->
+  <div id="touch-controls">
+    <div class="tc-left">
+      <button class="tc-btn" id="tc-balance-left"><img src="/Assets/Icons/back.png" alt="Balance Left" /></button>
+      <button class="tc-btn" id="tc-balance-right"><img src="/Assets/Icons/flag.png" alt="Balance Right" /></button>
+    </div>
+    <div class="tc-right">
+      <button class="tc-btn tc-brake" id="tc-brake"><img src="/Assets/Icons/reset.png" alt="Brake" /></button>
+      <button class="tc-btn tc-gas" id="tc-gas"><img src="/Assets/Icons/play.png" alt="Accelerate" /></button>
+    </div>
+  </div>
+
+  <!-- ======================= PAUSE ======================= -->
+  <div id="screen-pause" class="screen overlay">
+    <div class="panel narrow">
+      <img class="logo-img small" src="/Assets/UI/logo.png" alt="BECETTI HILL ADVENTURE" />
+      <h2>PAUSED</h2>
+      <button class="btn btn-primary" id="btn-resume">RESUME</button>
+      <button class="btn" id="btn-restart">RESTART</button>
+      <button class="btn" id="btn-quit">QUIT TO MENU</button>
+    </div>
+  </div>
+
+  <!-- ======================= RESULTS ======================= -->
+  <div id="screen-results" class="screen overlay">
+    <div class="panel narrow">
+      <img class="logo-img small" src="/Assets/UI/logo.png" alt="BECETTI HILL ADVENTURE" />
+      <h2 id="results-title">RUN COMPLETE</h2>
+      <div id="results-body" class="results-body"></div>
+      <button class="btn btn-primary" id="btn-replay">REPLAY</button>
+      <button class="btn" id="btn-next-stage">NEXT STAGE</button>
+      <button class="btn" id="btn-results-menu">MENU</button>
+    </div>
+  </div>
+
+  <div id="toast-wrap"></div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+{
+  "name": "becetti-hill-adventure",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BECETTI HILL ADVENTURE — 3D Off-Road Racing Game",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "assets": "node tools/generate-assets.mjs",
+    "test": "node tools/smoke-test.mjs"
+  },
+  "dependencies": {
+    "three": "^0.171.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.5",
+    "pngjs": "^7.0.0"
+  }
+}

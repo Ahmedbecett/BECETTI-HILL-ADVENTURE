@@ -1,0 +1,5 @@
+node_modules/
+dist/
+.google-drive/
+*.log
+.DS_Store
