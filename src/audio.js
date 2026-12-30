@@ -102,7 +102,7 @@ export class AudioEngine {
     lowpass.connect(gain); gain.connect(this.engineBus);
 
     [osc1, osc2, osc3, sub, n].forEach((o) => o.start());
-    this.engineNodes = { gain, lowpass, osc1, osc2, osc3, sub, g1, g2, g3, gs, nf, ng, base };
+    this.engineNodes = { gain, lowpass, osc1, osc2, osc3, sub, noise: n, g1, g2, g3, gs, nf, ng, base };
     this.setEngine(0, 0, 0);
   }
 
@@ -130,7 +130,7 @@ export class AudioEngine {
     try {
       e.gain.gain.setTargetAtTime(0, t, 0.05);
       setTimeout(() => {
-        [e.osc1, e.osc2, e.osc3, e.sub].forEach((o) => { try { o.stop(); } catch (_) {} });
+        [e.osc1, e.osc2, e.osc3, e.sub, e.noise].forEach((o) => { try { o.stop(); } catch (_) {} });
         try { e.gain.disconnect(); } catch (_) {}
       }, 220);
     } catch (_) {}

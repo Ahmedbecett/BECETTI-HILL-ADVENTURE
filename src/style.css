@@ -238,6 +238,10 @@ input[type=range] { width: min(240px, 40vw); accent-color: var(--amber); }
 .fuel-bar { width: min(200px, 30vw); height: 10px; background: #16283a; border-radius: 5px; overflow: hidden; }
 #hud-fuel-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #e2483d, #f0a828, #3fbf6f); transition: width 0.2s linear; }
 .hud-stage { position: absolute; top: 120px; left: 16px; font-size: 0.75rem; letter-spacing: 0.14em; color: #cfe0ee; background: rgba(6,15,24,0.6); padding: 5px 10px; border-radius: 8px; }
+.hud-fps { position: absolute; top: 152px; left: 16px; font-size: 0.72rem; letter-spacing: 0.1em; color: var(--ok); background: rgba(6,15,24,0.6); padding: 4px 9px; border-radius: 8px; display: none; }
+.hud-fps.on { display: block; }
+.hud-fps.warn { color: var(--amber-2); }
+.hud-fps.bad { color: var(--danger); }
 .hud-air { position: absolute; top: 42%; left: 50%; transform: translate(-50%, 0); font-size: 1.6rem; font-weight: 900; letter-spacing: 0.2em; color: var(--amber-2); text-shadow: 0 3px 12px #000; opacity: 0; transition: opacity 0.2s; }
 .hud-air.on { opacity: 1; }
 .hud-center-msg { position: absolute; top: 30%; left: 50%; transform: translateX(-50%); font-size: 2rem; font-weight: 900; letter-spacing: 0.16em; text-shadow: 0 4px 16px #000; text-align: center; }

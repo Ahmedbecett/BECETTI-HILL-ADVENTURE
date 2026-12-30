@@ -17,13 +17,17 @@ export class UI {
   }
 
   /* ------------------------------------------------------------- helpers */
+  get showTouch() {
+    if (!this.isTouch) this.isTouch = window.matchMedia?.('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+    return this.isTouch && this.save.data.settings.touch !== false;
+  }
+
   show(name) {
     document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
     const el = $(`screen-${name}`);
     if (el) el.classList.add('active');
     this.screen = name;
-    if (!this.isTouch) this.isTouch = window.matchMedia?.('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
-    if (name === 'hud' && this.isTouch) $('touch-controls').classList.add('on');
+    if (name === 'hud' && this.showTouch) $('touch-controls').classList.add('on');
     else $('touch-controls').classList.remove('on');
     this.refreshWallet();
   }
@@ -363,6 +367,7 @@ export class UI {
       b.className = s.quality === q.id ? 'active' : '';
       b.onclick = () => {
         s.quality = q.id;
+        this.game._autoLowered = false;
         this.save.save();
         this.game.applyQuality(q.id);
         this.game.audio.play('click');
@@ -396,7 +401,19 @@ export class UI {
       mkRow(label, small, t);
     };
     toggle('Camera Shake', 'Impact shake on landings and collisions.', 'shake');
-    toggle('Speed Units: mph', 'Off = km/h, On = mph.', 'units', () => { s.units = s.units === 'kmh' ? 'mph' : 'kmh'; this.save.save(); });
+    toggle('Touch Buttons', 'Show on-screen pedals while driving.', 'touch');
+    toggle('Show FPS & Draw Calls', 'Performance read-out on the HUD.', 'fps');
+    toggle('Performance Guard', 'Automatically lower graphics if the frame rate drops.', 'autoQuality');
+    const useg = document.createElement('div');
+    useg.className = 'seg';
+    [['kmh', 'km/h'], ['mph', 'mph']].forEach(([id, label]) => {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.className = s.units === id ? 'active' : '';
+      b.onclick = () => { s.units = id; this.save.save(); this.game.audio.play('click'); this.renderSettings(); };
+      useg.appendChild(b);
+    });
+    mkRow('Speed Units', 'Displayed on the dashboard.', useg);
     // camera
     const cseg = document.createElement('div');
     cseg.className = 'seg';

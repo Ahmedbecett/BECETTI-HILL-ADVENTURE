@@ -72,21 +72,20 @@ export class GrassField {
   }
 
   async build() {
-    const { geometry, material } = await loadMerged('Assets/Grass/grass_tuft.glb', { roughness: 0.9, doubleSided: true });
-    this.mesh = new THREE.InstancedMesh(geometry, material, this.capacity);
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.mesh.castShadow = false;
-    this.mesh.receiveShadow = true;
-    this.mesh.frustumCulled = false;
-    this.mesh.count = 0;
-    this.scene.add(this.mesh);
-    this._m4 = new THREE.Matrix4();
-    this._q = new THREE.Quaternion();
-    this._e = new THREE.Euler();
-    this._v = new THREE.Vector3();
-    this._s = new THREE.Vector3();
-    this._c = new THREE.Color();
-    this._built = true;
+    const near = await loadMerged('Assets/Grass/grass_tuft.glb', { roughness: 0.9, doubleSided: true });
+    const far = await loadMerged('Assets/Grass/grass_tuft_short.glb', { roughness: 0.9, doubleSided: true });
+    // two LOD bands of the same clump: full blades near the car, cheap ones beyond 30 m
+    this.mesh = new THREE.InstancedMesh(near.geometry, near.material, this.capacity);
+    this.lodMesh = new THREE.InstancedMesh(far.geometry, far.material, this.capacity);
+    for (const m of [this.mesh, this.lodMesh]) {
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      m.castShadow = false;
+      m.receiveShadow = true;
+      m.frustumCulled = false;
+      m.count = 0;
+      this.scene.add(m);
+    }
+    this.lodDistance = 30;    this._built = true;
   }
 
   update(carX) {
@@ -98,7 +97,8 @@ export class GrassField {
     const x0 = Math.floor((carX + this.range.x0) / cell);
     const x1 = Math.floor((carX + this.range.x1) / cell);
     const z1 = Math.floor(this.range.z / cell);
-    let n = 0;
+    let n = 0, nf = 0;
+    const lod2 = this.lodDistance;
     const density = this.world.vegetation.grass;
     const cfg = this.world.terrain;
     for (let gz = -z1; gz <= z1 && n < this.capacity; gz++) {
@@ -116,19 +116,30 @@ export class GrassField {
         this._e.set(lean, rot, lean * 0.6);
         this._q.setFromEuler(this._e);
         this._m4.compose(this._v.set(wx, h - 0.02, wz), this._q, this._s.set(sc, sc * (0.8 + hash3(gx, gz, 4) * 0.6), sc));
-        this.mesh.setMatrixAt(n, this._m4);
+        const near = wx - carX < lod2 && wx - carX > -lod2 * 0.6 && Math.abs(wz) < lod2;
+        const target = near ? this.mesh : this.lodMesh;
+        const idx = near ? n++ : nf++;
+        if (idx >= this.capacity) { if (near) n--; else nf--; continue; }
+        target.setMatrixAt(idx, this._m4);
         const g = 0.75 + hash3(gx, gz, 5) * 0.5;
         this._c.setRGB(g * 0.9, g * 1.05, g * 0.75);
-        this.mesh.setColorAt(n, this._c);
-        n++;
+        target.setColorAt(idx, this._c);
       }
     }
     this.mesh.count = n;
+    this.lodMesh.count = nf;
     this.mesh.instanceMatrix.needsUpdate = true;
+    this.lodMesh.instanceMatrix.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    if (this.lodMesh.instanceColor) this.lodMesh.instanceColor.needsUpdate = true;
   }
 
-  dispose() { if (this._built) { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); } }
+  dispose() {
+    if (!this._built) return;
+    for (const m of [this.mesh, this.lodMesh]) { this.scene.remove(m); }
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+  }
 }
 
 /* ------------------------------------------------------------------ trees */

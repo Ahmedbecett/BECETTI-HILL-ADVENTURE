@@ -53,9 +53,12 @@ export class ModelBuilder {
       this._mat(pos, rot, scale));
   }
 
+  /** radius may be a scalar or a [rx,ry,rz] triple; `scale` multiplies it. */
   sphere(pos, radius, matIndex = 0, detail = 2, scale = [1, 1, 1], rot = [0, 0, 0]) {
+    const base = Array.isArray(radius) ? radius : [radius, radius, radius];
+    const mul = Array.isArray(scale) ? scale : [scale, scale, scale];
     return this._add(new THREE.IcosahedronGeometry(1, detail), matIndex,
-      this._mat(pos, rot, Array.isArray(radius) ? radius : scale));
+      this._mat(pos, rot, base.map((v, i) => v * (mul[i] ?? 1))));
   }
 
   cylinder(pos, rTop, rBottom, height, matIndex = 0, segments = 14, rot = [0, 0, 0]) {
@@ -221,5 +224,8 @@ export function buildGLB(builder) {
 }
 
 export function pbr(name, color, roughness = 0.7, metallic = 0, emissive = [0, 0, 0], extra = {}) {
-  return { name, color, roughness, metallic, emissive, ...extra };
+  // glTF baseColorFactor must be RGBA — pad RGB inputs so loaders never see undefined alpha
+  const rgba = Array.isArray(color) ? (color.length === 4 ? color.slice() : [...color, 1]) : [1, 1, 1, 1];
+  while (rgba.length < 4) rgba.push(1);
+  return { name, color: rgba, roughness, metallic, emissive: emissive || [0, 0, 0], ...extra };
 }

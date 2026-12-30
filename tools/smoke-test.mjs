@@ -379,6 +379,85 @@ for (const t of models.TREE_TYPES) {
   ok(changed > displaced.attributes.position.count * 0.5 && displaced.attributes.normal, `displace() deforms the mesh (${changed} verts) and keeps normals`);
 }
 
+/* ==================================================== 8. glb round-trip */
+section('GLB loading round-trip (GLTFLoader)');
+const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
+const { readFileSync } = await import('node:fs');
+const loader = new GLTFLoader();
+const parseGLB = (file) => new Promise((res, rej) => {
+  const buf = readFileSync(resolve(file));
+  loader.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '', res, rej);
+});
+const bbox = async (file) => {
+  const gltf = await parseGLB(file);
+  const root = gltf.scene;
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  let verts = 0;
+  const names = new Set();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    box.expandByObject(o);
+    verts += o.geometry.attributes.position.count;
+    if (o.material) names.add(o.material.name);
+  });
+  const size = box.getSize(new THREE.Vector3());
+  return { gltf, box, size, verts, names };
+};
+for (const c of CARS) {
+  const b = await parseGLB(`Assets/Vehicles/${c.id}_body.glb`);
+  const root = b.scene;
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  let verts = 0;
+  const names = new Set();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    box.expandByObject(o);
+    verts += o.geometry.attributes.position.count;
+    if (o.material) names.add(o.material.name);
+  });
+  const size = box.getSize(new THREE.Vector3());
+  const def = c.body;
+  ok(verts > 4000, `${c.id} body: ${verts} vertices loaded`);
+  ok(names.has('paint') && (c.body.cage ? names.has('steel') : names.has('glass')), `${c.id} body: materials ${[...names].slice(0, 6).join(',')}`);
+  ok(Math.abs(size.z - def.length) < def.length * 0.3, `${c.id} body length ${size.z.toFixed(2)} m ≈ spec ${def.length}`);
+  ok(size.x < def.width * 1.35 && size.x > def.width * 0.6, `${c.id} body width ${size.x.toFixed(2)} m ≈ spec ${def.width}`);
+  ok(size.y < (def.height + def.cabin) * 1.9 && size.y > def.height * 0.7, `${c.id} body height ${size.y.toFixed(2)} m`);
+  const w = await bbox(`Assets/Vehicles/${c.id}_wheel.glb`);
+  ok(Math.abs(w.size.y - def.wheelR * 2) < 0.16 && Math.abs(w.size.z - def.wheelR * 2) < 0.16,
+    `${c.id} wheel is round: ${w.size.y.toFixed(2)} x ${w.size.z.toFixed(2)} m (spec ${(def.wheelR * 2).toFixed(2)})`);
+  ok(Math.abs(w.size.x - def.wheelW) < 0.1, `${c.id} tyre width along the axle: ${w.size.x.toFixed(2)} m (spec ${def.wheelW})`);
+  ok(w.verts > 800, `${c.id} wheel detail ${w.verts} verts`);
+  const raw = readFileSync(resolve(`Assets/Vehicles/${c.id}_body.glb`));
+  const json = JSON.parse(raw.subarray(20, 20 + raw.readUInt32LE(12)).toString('utf8'));
+  ok(json.materials.every((mm) => mm.pbrMetallicRoughness.baseColorFactor.length === 4), `${c.id} materials have RGBA factors`);
+}
+{
+  const g = await bbox('Assets/Grass/grass_tuft.glb');
+  ok(g.verts > 60 && g.size.y > 0.3 && g.size.y < 1.6 && g.size.x < 0.8, `grass tuft: ${g.verts} verts, ${(g.size.y * 100).toFixed(0)} cm tall`);
+  const gs = await bbox('Assets/Grass/grass_tuft_short.glb');
+  ok(gs.size.y < g.size.y + 0.01, `grass LOD variant shorter (${(gs.size.y * 100).toFixed(0)} cm)`);
+}
+for (const t of ['oak', 'pine', 'birch', 'palm', 'autumn', 'dead']) {
+  const r = await bbox(`Assets/Trees/${t}.glb`);
+  ok(r.size.y > 4 && r.size.y < 13 && r.verts > 300, `tree ${t}: ${r.size.y.toFixed(1)} m, ${r.verts} verts`);
+  ok(r.box.min.y > -1.2, `tree ${t}: sits on the ground (min y ${r.box.min.y.toFixed(2)})`);
+}
+{
+  const r = await bbox('Assets/Rocks/rock_2.glb');
+  ok(r.verts > 200 && r.size.length() > 0.6, `rock: ${r.verts} verts, ${r.size.x.toFixed(2)} m`);
+}
+for (const p of ['coin', 'fuel_can', 'gate', 'fence', 'barn', 'hay_bale', 'windmill', 'tractor', 'cactus', 'barrel', 'flag', 'bush']) {
+  const r = await bbox(`Assets/Environments/${p}.glb`);
+  ok(r.verts > 60 && Number.isFinite(r.size.x + r.size.y + r.size.z) && r.size.y > 0.15,
+    `prop ${p}: ${r.verts} verts, ${r.size.y.toFixed(2)} m tall`);
+}
+{
+  const gate = await bbox('Assets/Environments/gate.glb');
+  ok(gate.size.x > 4 || gate.size.z > 4, `checkpoint gate spans the track (${Math.max(gate.size.x, gate.size.z).toFixed(1)} m)`);
+}
+
 /* ============================================================== report */
 console.log(`\n${'\u2550'.repeat(46)}`);
 console.log(`  BECETTI HILL ADVENTURE — ${pass} passed, ${fail} failed`);

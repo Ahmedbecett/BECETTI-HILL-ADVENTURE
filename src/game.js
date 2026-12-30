@@ -66,6 +66,8 @@ export class Game {
     this.clock = new THREE.Clock();
     this.dailyProgress = {};
     this.time = 0;
+    this.fps = 60;
+    this._frames = 0; this._fpsAcc = 0; this._slowFor = 0; this._autoLowered = false;
 
     this.renderer = new THREE.WebGLRenderer({
       canvas, antialias: this.quality.shadows > 0, powerPreference: 'high-performance', stencil: false,
@@ -326,8 +328,8 @@ export class Game {
   async startRun(worldId, stageIndex, soft = false) {
     this.audio.init();
     this.audio.resume();
-    this.ui.show('hud');
-    this.setLoading(0.05, `Generating ${WORLDS.find((w) => w.id === worldId).name}…`);
+    this.ui.show('loading');
+    this.setLoading(0.08, `Generating ${WORLDS.find((w) => w.id === worldId).name}…`);
     this.disposeRun();
 
     const world = WORLDS.find((w) => w.id === worldId);
@@ -355,6 +357,7 @@ export class Game {
     this.view = new VehicleView(scene, this.carDef, paint, rimIdx);
     this.view.loaded.then(() => this.view.update(this.physics, 0, 0));
 
+    this.setLoading(0.35, 'Growing vegetation…');
     // scenery
     this.grass = new GrassField(scene, this.terrain, world, quality.grass);
     this.trees = new TreeField(scene, this.terrain, world, quality.trees);
@@ -367,6 +370,7 @@ export class Game {
     this.dust.setDustColor(world.dust);
     this.tracks = new TrackSystem(scene, this.terrain, Math.round(2600 * quality.particles));
 
+    this.setLoading(0.55, 'Placing coins and checkpoints…');
     this.run = {
       world: worldId,
       stage: stage.index,
@@ -396,13 +400,6 @@ export class Game {
       gatesPassed: new Set(),
     };
 
-    this.audio.startEngine(this.carDef.id);
-    this.audio.startAmbient(world.ambient);
-    this.audio.playMusic(`${worldId}_loop`);
-    this.mode = 'run';
-    this.ui.refreshWallet();
-    this.ui.hudMessage(`STAGE ${stage.index}`);
-
     // warm up the scene before the first frame
     await Promise.all([
       this.grass.build().catch(() => {}),
@@ -413,6 +410,13 @@ export class Game {
       this.collectibles.build().catch(() => {}),
     ]);
     this.setLoading(1, 'GO!');
+    this.audio.startEngine(this.carDef.id);
+    this.audio.startAmbient(world.ambient);
+    this.audio.playMusic(`${worldId}_loop`);
+    this.mode = 'run';
+    this.ui.show('hud');
+    this.ui.refreshWallet();
+    this.ui.hudMessage(`STAGE ${stage.index}`);
   }
 
   restartRun() {
@@ -762,11 +766,48 @@ export class Game {
   }
 
   /* ------------------------------------------------------------- loop */
+  _reportFps() {
+    const el = document.getElementById('hud-fps');
+    if (!el) return;
+    const on = this.save.data.settings.fps && (this.mode === 'run' || this.mode === 'paused');
+    el.classList.toggle('on', !!on);
+    if (!on) return;
+    el.textContent = `${this.fps} FPS · ${this.renderer.info.render.triangles.toLocaleString()} tri · ${this.renderer.info.render.calls} calls`;
+    el.classList.toggle('warn', this.fps < 50 && this.fps >= 34);
+    el.classList.toggle('bad', this.fps < 34);
+  }
+
+  /** keep mid-range phones smooth by stepping the preset down when frames drop */
+  _autoQuality() {
+    if (this.mode !== 'run') { this._slowFor = 0; return; }
+    const s = this.save.data.settings;
+    if (s.autoQuality === false || this._autoLowered) return;
+    this._slowFor = this.fps < 34 ? this._slowFor + 0.5 : 0;
+    if (this._slowFor < 4) return;
+    const idx = QUALITY_PRESETS.findIndex((q) => q.id === s.quality);
+    if (idx <= 0) return;
+    const next = QUALITY_PRESETS[idx - 1];
+    this._autoLowered = true;
+    this._slowFor = 0;
+    s.quality = next.id;
+    this.save.save();
+    this.applyQuality(next.id);
+    this.ui.toast(`Performance guard: graphics set to ${next.name}`);
+    if (this.ui.screen === 'settings') this.ui.renderSettings();
+  }
+
   start() {
     const loop = () => {
       requestAnimationFrame(loop);
       const dt = Math.min(0.05, this.clock.getDelta());
       this.time += dt;
+      this._frames++; this._fpsAcc += dt;
+      if (this._fpsAcc >= 0.5) {
+        this.fps = Math.round(this._frames / this._fpsAcc);
+        this._frames = 0; this._fpsAcc = 0;
+        this._reportFps();
+        this._autoQuality();
+      }
       try {
         if (this.mode === 'run') {
           this.updateRun(dt);

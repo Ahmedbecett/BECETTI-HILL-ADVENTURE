@@ -217,7 +217,7 @@ export const DEFAULT_SAVE = {
   dailies: {},
   achievements: {},
   stats: {},
-  settings: { quality: 'high', music: 0.7, sfx: 0.85, engine: 0.9, shake: true, units: 'kmh', camera: 'chase' },
+  settings: { quality: 'high', music: 0.7, sfx: 0.85, engine: 0.9, shake: true, touch: true, fps: false, autoQuality: true, units: 'kmh', camera: 'chase' },
   seenIntro: false,
 };
 

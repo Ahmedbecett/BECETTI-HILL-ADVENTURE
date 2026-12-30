@@ -166,8 +166,9 @@ export function buildVehicleBody(variantIndex, paintOverride) {
   if (!openTop) {
     // glass shell (slightly narrower than the body so the pillars stand out)
     m.extrude(cabinProfile(b), W * 0.8, M.glass, [0, 0, 0], [0, -Math.PI / 2, 0], 0.02);
-    // roof skin
-    m.extrude(cabinProfile(b), W * 0.82, M.paint, [0, H * 0.0, 0], [0, -Math.PI / 2, 0], 0.02);
+    // roof skin: a panel sitting on top of the greenhouse so the glass stays visible
+    m.box([0, yAxle + H + cab * 0.9, -L * 0.06], [W * 0.84, 0.07, L * 0.24], M.paint);
+    m.box([0, yAxle + H + cab * 0.94, -L * 0.06], [W * 0.6, 0.03, L * 0.2], M.paintDark);
     // A / B / C pillars
     for (const sx of [1, -1]) {
       m.box([sx * W * 0.4, yAxle + H + cab * 0.46, L * 0.045], [0.07, cab * 1.02, 0.07], M.paintDark, [-0.32, 0, 0]);
@@ -182,7 +183,7 @@ export function buildVehicleBody(variantIndex, paintOverride) {
   /* ------------------------------------------------ doors */
   for (const sx of [1, -1]) {
     const door = roundedRect(L * 0.3, H * 0.72, 0.05);
-    m.extrude(door, 0.05, M.paint, [sx * (halfW + 0.005), yAxle + H * 0.55, -L * 0.02], [0, sx * Math.PI / 2, Math.PI / 2], 0.015);
+    m.extrude(door, 0.05, M.paint, [sx * (halfW + 0.005), yAxle + H * 0.55, -L * 0.02], [0, -sx * Math.PI / 2, 0], 0.015);
     // window frame + handle + hinge crease
     m.box([sx * (halfW + 0.02), yAxle + H * 0.94, -L * 0.02], [0.02, 0.025, L * 0.28], M.paintDark);
     m.box([sx * (halfW + 0.045), yAxle + H * 0.62, L * 0.07], [0.05, 0.05, 0.16], M.chrome);
@@ -496,18 +497,18 @@ export function buildGrassTuft(seed = 1, blades = 11, height = 0.6) {
   const mats = [0, 1, 2, 1, 0, 3];
   for (let i = 0; i < blades; i++) {
     const a = (i / blades) * Math.PI * 2 + rnd() * 0.9;
-    const r = rnd() * 0.1;
-    const h = height * (0.5 + rnd() * 0.85);
+    const r = rnd() * 0.07;
+    const h = height * (0.5 + rnd() * 0.7);
     const w = 0.028 + rnd() * 0.026;
-    const bend = 0.25 + rnd() * 0.6;
+    const bend = 0.18 + rnd() * 0.3;
     const g = bladeGeometry(w, h, 3, bend, 0.2 + rnd() * 0.5);
     m._add(g, mats[i % mats.length], m._mat([Math.cos(a) * r, 0, Math.sin(a) * r], [rnd() * 0.2 - 0.1, a, (rnd() - 0.5) * 0.5]));
   }
   // two dried seed stalks for silhouette variety
   for (let i = 0; i < 2; i++) {
     const a = rnd() * Math.PI * 2;
-    const h = height * (1.1 + rnd() * 0.5);
-    m._add(bladeGeometry(0.016, h, 3, 0.5 + rnd() * 0.4, 0.1), 4,
+    const h = height * (1.05 + rnd() * 0.4);
+    m._add(bladeGeometry(0.016, h, 3, 0.3 + rnd() * 0.25, 0.1), 4,
       m._mat([Math.cos(a) * 0.05, 0, Math.sin(a) * 0.05], [0, a, (rnd() - 0.5) * 0.4]));
   }
   return m;
@@ -548,7 +549,7 @@ export function buildFlower(seed = 1) {
   m.sphere([0, h, 0], 0.05, 2, 1);
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
-    m.sphere([Math.cos(a) * 0.07, h, Math.sin(a) * 0.07], 0.045, 1, [1.6, 0.35, 0.7], [0, -a, 0.3]);
+    m.sphere([Math.cos(a) * 0.07, h, Math.sin(a) * 0.07], 0.045, 1, 1, [1.6, 0.35, 0.7], [0, -a, 0.3]);
   }
   return m;
 }
