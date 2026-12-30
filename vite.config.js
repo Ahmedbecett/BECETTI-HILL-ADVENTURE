@@ -27,6 +27,17 @@ export default defineConfig({
     fs: { allow: ['.'] },
   },
   preview: { host: '0.0.0.0', port: 4173, allowedHosts: true },
+  // the optional post chain is imported lazily at run time; pre-bundling it keeps
+  // the dev server from re-optimising (and reloading) the first time a run starts
+  optimizeDeps: {
+    include: [
+      'three/examples/jsm/postprocessing/EffectComposer.js',
+      'three/examples/jsm/postprocessing/RenderPass.js',
+      'three/examples/jsm/postprocessing/UnrealBloomPass.js',
+      'three/examples/jsm/postprocessing/OutputPass.js',
+      'three/examples/jsm/postprocessing/SMAAPass.js',
+    ],
+  },
   build: {
     outDir: 'dist',
     target: 'es2020',

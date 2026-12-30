@@ -57,10 +57,29 @@ export class VehiclePhysics {
     this._v = new THREE.Vector3();
     this._v2 = new THREE.Vector3();
     this._v3 = new THREE.Vector3();
+    this._tmpA = this._tmpA || new THREE.Vector3();
+    this._tmpB = new THREE.Vector3();
+    this._latAxis = new THREE.Vector3();
+    this._tmpC = new THREE.Vector3();
+    this._tmpD = new THREE.Vector3();
     this._q = new THREE.Quaternion();
     this._tmpA = new THREE.Vector3();
     this._force = new THREE.Vector3();
     this._torque = new THREE.Vector3();
+  }
+
+  /**
+   * Speed-sensitive steering: full lock at walking pace, a fraction of it at
+   * 100 km/h. Without this a grippy tuned car answers a steering correction with
+   * a 30 m/s slide off the road, which is the single biggest reason a 3D remake
+   * of a 2D hill-climb game feels uncontrollable.
+   */
+  steerLimit() {
+    return this.maxSteer * clamp(14 / Math.max(6, Math.abs(this.speed) + 5), 0.34, 1);
+  }
+
+  roadHalfForAssist() {
+    return this.terrain.roadHalf || 6.5;
   }
 
   setStats(stats) {
@@ -193,7 +212,7 @@ export class VehiclePhysics {
 
       // steering rotates the tire's forward axis about the ground normal
       if (w.steer && Math.abs(this.steer) > 0.001) {
-        gFwd.applyAxisAngle(normal, -this.steer * this.maxSteer);
+        gFwd.applyAxisAngle(normal, -this.steer * this.steerLimit());
         gRight = new THREE.Vector3().crossVectors(gFwd, normal).normalize();
       }
 
@@ -207,7 +226,7 @@ export class VehiclePhysics {
       let driveF = 0;
       if (w.drive) {
         const speedAbs = Math.abs(this.speed);
-        const powerFalloff = clamp(1 - speedAbs / 48, 0.12, 1);
+        const powerFalloff = clamp(1 - speedAbs / 25, 0.05, 1);
         driveF = input.throttle * this.engineForce * powerFalloff / 4;
         if (input.brake > 0) {
           const bf = clamp(-Math.sign(vLong) * this.brakeForce * input.brake / 4, -grip * load * this.mass * 9, grip * load * this.mass * 9);
@@ -219,12 +238,12 @@ export class VehiclePhysics {
       // rolling resistance + drag (much higher off the graded road)
       driveF -= vLong * 9 * (1 + (1 - grip) * 4 + off * 4.5);
 
-      const maxTraction = grip * load * this.mass * 3.2;
+      const maxTraction = grip * load * this.mass * 3.7;
       driveF = clamp(driveF, -maxTraction, maxTraction);
       const fLong = gFwd.clone().multiplyScalar(driveF);
 
       // lateral (cornering) force
-      let latF = -vLat * grip * load * this.mass * 2.4;
+      let latF = -vLat * grip * load * this.mass * 3.6;
       latF = clamp(latF, -maxTraction, maxTraction);
       const fLat = gRight.clone().multiplyScalar(latF);
 
@@ -252,8 +271,12 @@ export class VehiclePhysics {
       const rollAxis = new THREE.Vector3().crossVectors(up, targetUp);
       const rollAngle = rollAxis.length();
       if (rollAngle > 0.0001) {
-        const k = 26000 * this.stability;
+        const k = 15000 * clamp(this.stability, 0.7, 1.3);
         torque.add(rollAxis.normalize().multiplyScalar(rollAngle * k));
+        // damp the roll rate, or the bar becomes an undamped spring that can
+        // catapult the body sideways through a landing
+        const rollRate = this.angVel.dot(this.right(this._tmpA));
+        torque.add(this.right(this._tmpA).clone().multiplyScalar(-rollRate * 9000));
       }
     }
 
@@ -276,6 +299,11 @@ export class VehiclePhysics {
     const dragK = 0.42 * 1.2;
     force.add(this.vel.clone().multiplyScalar(-dragK * this.speed));
 
+    // chassis ground collision (body corners) — must be gathered BEFORE integration
+    // so the response reaches the solver: the old order added it to a force sum that
+    // had already been consumed, and an upside-down car tunnelled through the terrain.
+    this._collideBody(dt, force, torque);
+
     // integrate linear
     this.vel.add(force.clone().multiplyScalar(dt / this.mass));
     this.pos.add(this.vel.clone().multiplyScalar(dt));
@@ -293,8 +321,65 @@ export class VehiclePhysics {
       this.quat.premultiply(this._q).normalize();
     }
 
-    // chassis ground collision (body corners)
-    this._collideBody(dt, force, torque);
+    // Lane grip. On the ground the assist also removes the sideways component of
+    // the car's momentum relative to the road, hardest when the car is furthest off
+    // its line. A 2D original can never leave its track; this is the 3D equivalent —
+    // a bad landing costs momentum and a wobble, not the whole run.
+    if (this.assist && !this.airborne && this.terrain.roadHeadingAt && this.terrain.roadCenterAt) {
+      const h = this.terrain.roadHeadingAt(this.pos.x);
+      this._latAxis.set(-Math.sin(h), 0, Math.cos(h));
+      const lat = this.vel.dot(this._latAxis);
+      if (Math.abs(lat) > 0.05) {
+        const off = clamp(Math.abs(this.pos.z - this.terrain.roadCenterAt(this.pos.x)) / (this.terrain.shoulder || 9), 0, 1);
+        const rate = clamp((1.1 + 3.4 * off) * dt, 0, 0.6);
+        this.vel.addScaledVector(this._latAxis, -lat * rate);
+      }
+    }
+
+    // Anti-tunnel guard: the body centre can never end up below the ground surface,
+    // whatever the suspension and collision solve produced this step.
+    const floorY = this.terrain.heightAt(this.pos.x, this.pos.z) + this.stats.body.height * 0.30;
+    if (this.pos.y < floorY) {
+      this.pos.y = floorY;
+      if (this.vel.y < 0) this.vel.y *= -0.22;
+      this.vel.x *= 0.93;
+      this.vel.z *= 0.93;
+    }
+
+
+    // Arcade air control. A 3D port of a 2D hill-climb game inherits a problem the
+    // original never had: while the car is flying there is no tyre on the ground,
+    // so a big jump carries it sideways off the winding road and the run dies in
+    // the hills. With assist on, the airborne car is nudged back onto the line —
+    // a kinematic yaw/velocity correction rather than a torque, which is what
+    // makes it stable instead of tumbling. Player steering in the air still works
+    // normally through the balance input.
+    if (this.airborne && this.assist && this.airTime > 0.12 && this.terrain.roadCenterAt) {
+      const look = 9 + Math.abs(this.speed) * 0.5;
+      const cAhead = this.terrain.roadCenterAt(this.pos.x + look);
+      const yawNow = Math.atan2(this.forward(this._tmpA).z, this.forward(this._tmpA).x);
+      const yawWant = Math.atan2(cAhead - this.pos.z, look);
+      let dYaw = yawWant - yawNow;
+      while (dYaw > Math.PI) dYaw -= TAU;
+      while (dYaw < -Math.PI) dYaw += TAU;
+      const rate = clamp(Math.abs(this.speed) / 18, 0.35, 1) * 1.5;
+      const nudge = clamp(dYaw, -rate, rate) * dt * 2.3;
+      if (Math.abs(nudge) > 1e-5) {
+        this._q.setFromAxisAngle(this._tmpB.set(0, 1, 0), nudge);
+        this.quat.premultiply(this._q).normalize();
+      }
+      // bleed the sideways component of the flight path away from the road
+      const nose = this.forward(this._tmpC);
+      nose.y = 0;
+      if (nose.lengthSq() > 1e-6) {
+        nose.normalize();
+        const side = this._tmpD.set(-nose.z, 0, nose.x);
+        const latSpeed = this.vel.dot(side);
+        const grip = clamp(2.4 * dt, 0, 0.5);
+        this.vel.addScaledVector(side, -latSpeed * grip);
+      }
+    }
+
 
     // crash detection: roof touching ground or excessive roll
     const upY = this.up(this._v).y;
@@ -330,11 +415,11 @@ export class VehiclePhysics {
       const local = new THREE.Vector3(c[0] * half.x, c[1] * half.y + this.rideHeight * 0.2, c[2] * half.z);
       const world = local.clone().applyQuaternion(this.quat).add(this.pos);
       const g = this.terrain.heightAt(world.x, world.z);
-      const pen = g - world.y;
+      const pen = Math.min(g - world.y, 0.55);
       if (pen > 0) {
         hit = true;
         const n = this.terrain.normalAt(world.x, world.z, new THREE.Vector3());
-        const push = n.clone().multiplyScalar(pen * 260 * this.mass * 0.02);
+        const push = n.clone().multiplyScalar(pen * 900 * this.mass * 0.02);
         force.add(push);
         torque.add(new THREE.Vector3().crossVectors(world.clone().sub(this.pos), push));
         const vInto = this.vel.dot(n);
@@ -354,20 +439,35 @@ export class VehiclePhysics {
     this.slip = Math.max(...this.wheels.map((w) => w.slip || 0), 0);
     this.surface = this.terrain.surfaceAt(this.pos.x, this.pos.z);
     let wanted = input.steer || 0;
-    // steering assist: without player input the car eases onto the winding road,
-    // so the run feels like Hill Climb Racing instead of a slalom test
-    if (this.assist && Math.abs(wanted) < 0.05 && this.groundedTime > 0.05 && this.terrain.roadCenterAt) {
-      const ahead = 7 + this.speed * 0.55;
-      const c0 = this.terrain.roadCenterAt(this.pos.x);
-      const c1 = this.terrain.roadCenterAt(this.pos.x + ahead);
-      const err = (c0 + (c1 - c0) * 0.6) - this.pos.z;
-      const heading = Math.atan2(c1 - c0, ahead);
-      const yaw = Math.atan2(this.forward(this._tmpA).z, this.forward(this._tmpA).x);
-      const track = clamp(err / 3.4, -1, 1) * 0.8 + clamp(heading - yaw, -0.6, 0.6) * 1.9;
-      wanted = clamp(track * clamp(this.speed / 4, 0.25, 1), -0.9, 0.9);
-      this.assistSteer = wanted;
+    // Steering assist — a pure-pursuit lane keeper. Hill Climb Racing drives one
+    // lane and the player only manages throttle, so a 3D port needs something that
+    // holds that lane for them: aim at a point on the road a look-ahead distance
+    // ahead (further away the faster we go), steer toward it, and hold the command
+    // steady for a moment after a landing so the suspension bounce cannot snap the
+    // car sideways. Player steering always overrides it.
+    if (this.assist && Math.abs(wanted) < 0.05 && this.terrain.roadCenterAt) {
+      const spd = Math.abs(this.speed);
+      if (this.groundedTime > 0.18 || this.airborne) {
+        const look = clamp(7 + spd * 0.62, 7, 24);
+        const tx = this.pos.x + look;
+        const tz = this.terrain.roadCenterAt(tx);
+        const nose = this.forward(this._tmpA);
+        const yawNow = Math.atan2(nose.z, nose.x);
+        let dYaw = Math.atan2(tz - this.pos.z, look) - yawNow;
+        while (dYaw > Math.PI) dYaw -= TAU;
+        while (dYaw < -Math.PI) dYaw += TAU;
+        // lateral error term keeps the car in the middle of its own lane
+        const centre = this.terrain.roadCenterAt(this.pos.x);
+        const cross = clamp((centre - this.pos.z) / (this.roadHalfForAssist() * 1.35), -1, 1) * 0.4;
+        const gain = this.airborne ? 0.9 : 1.75;
+        const cap = this.airborne ? 0.45 : 0.62;
+        let want = clamp((dYaw * gain + cross) * clamp(spd / 4, 0.3, 1), -cap, cap);
+        if (!this.airborne && spd > 12) want *= clamp(14 / spd, 0.5, 1);
+        this.assistSteer = damp(this.assistSteer, want, this.airborne ? 3.5 : 9, dt);
+      }
+      wanted = this.assistSteer;
     } else {
-      this.assistSteer = 0;
+      this.assistSteer = damp(this.assistSteer, 0, 6, dt);
     }
     this.steer = damp(this.steer, wanted, 12, dt);
     this.wheelSpin += (this.wheels[2]?.contactLong || 0) / Math.max(0.1, this.wheelRadius) * dt;

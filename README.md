@@ -14,7 +14,7 @@ garage with upgrades/customisation, dynamic weather and a full save/progression 
 npm install
 npm run assets     # (optional) re-bake the whole Assets/ library from src/models.js + src/textures.js
 npm run dev        # dev server on 0.0.0.0:5173 – open it in a browser
-npm run test           # headless smoke test: 655 assertions (physics, terrain, road, stars, saves, GLBs)
+npm run test           # headless smoke test: 676 assertions (physics, terrain, road, stars, saves, GLBs)
 npm run check          # module-evaluation check for all 15 runtime modules, then the smoke test
 npm run preview-assets # offline PNG previews of the cars / nature set into previews/
 npm run stage-maps     # offline PNG maps of each stage: winding road + elevation + star marks
@@ -40,7 +40,7 @@ D-pad balance, Start to pause.
 | `tools/module-check.mjs` | Evaluates every runtime module under the DOM stub — catches bad import specifiers, missing exports and top-level typos that would otherwise only surface in the browser. |
 | `tools/module-check.mjs` | (see above) |
 | `tools/render-stage-map.mjs` | Offline **stage maps** (`previews/map_*.png`): plan view of the winding road at its true width with the 5 star milestones, above the elevation profile of the driving line with the built-in ramps highlighted. Used to review track design without a browser. |
-| `tools/smoke-test.mjs` | 655 headless assertions: utilities, data, saves, terrain, physics, asset library, model builders, GLB round-trip, and reference integrity (every asset path / DOM id / CSS class the code touches). |
+| `tools/smoke-test.mjs` | 676 headless assertions: utilities, data, saves, terrain, physics, asset library, model builders, GLB round-trip, and reference integrity (every asset path / DOM id / CSS class the code touches). |
 | `src/data.js` | 8 worlds, 5 named stages each with 5 star milestones and winding-road parameters, 7 upgrade lines, paints, rims, achievements, daily challenges, quality presets, save defaults, `carStats()`. |
 | `src/terrain.js` | Heightfield mountain terrain **plus the winding single-track road**: `roadCenterAt(x)` meanders the road, `roadFeaturesAt(x)` builds ramps/whoops/tabletops into it, and a streamed road ribbon (own PBR texture set, crowned surface, ruts, verges) is sampled from the very same `heightAt()` the physics uses — mesh and physics can never disagree. Surface classification (road/dirt/grass/mud/rock/sand/snow/ice) → traction; `offRoadAt()` adds real rolling resistance away from the graded track. |
 | `src/sky.js` | Gradient sky shader (sun disc, haze, stars), hemisphere + directional sun with a shadow camera that follows the car, drifting cloud sprites, rain / snow / ash particle weather, fog. |
@@ -60,8 +60,11 @@ D-pad balance, Start to pause.
   the car onto the winding road when nobody is steering, so a single-throttle run plays like
   Hill Climb Racing while manual steering stays available.
 * **Winding road** — every stage is one continuous graded track that climbs, meanders and jumps:
-  gaussian kicker ramps, tabletops and whoop series are baked into the road surface itself, and the
-  surrounding country keeps its own rougher profile. Soft ground off the track costs grip and speed.
+  kicker ramps, tabletops and whoop series (±1.65–1.69 m on the hardest stages) are baked into the
+  road surface itself, the centre line meanders 14–15 m across the valley at a maximum bend grade of
+  0.13–0.24 m/m, and the driving line climbs 13–27 m in its first 600 m (20–65 m over a full late
+  stage) with local grades up to 20° on Volcano and Rock. The surrounding country keeps a much
+  rougher profile, and soft ground off the graded line costs grip and speed.
 * **8 themed worlds × 5 named stages** — Green Hills, Desert, Snow Mountains, Forest, Volcano,
   Countryside, **Rock Stage** and **High Plateaus**; e.g. Rock Stage runs *Boulder Line → Scree
   Slope → Rock Garden → Canyon Flyer → Stone Crown*.
@@ -73,9 +76,19 @@ D-pad balance, Start to pause.
 * **Fuel** — drains with throttle, speed and world; refilled by roadside fuel cans (+26 %) and
   checkpoint gates (+12 %). Running dry ends the run.
 * **Coins → power** — coins buy upgrades (see §4) which measurably buy distance: measured
-  head-to-head on Green Hills Stage 5, the stock Falcon reaches 123 m in 15 s of full throttle,
-  a mid-tuned car 370 m and a fully tuned car 752 m — same track, same driver bot.
-* **Daily challenges** — three deterministic challenges per calendar date, tracked during runs.
+  head-to-head on Green Hills Stage 5 (955 m), driving full throttle with the real fuel model:
+  a stock Falcon runs dry after 34 s at **212 m (1★)**, while the same car fully upgraded
+  (engine 5 + turbo 5 + 4WD 3 + tank 5) is still running at 90 s and reaches **1531 m (5★)**.
+  Measured over every world: a stock Falcon takes 1–3★ on each Stage 1, and a fully tuned car
+  takes 5★ on Green Hills / Countryside / Desert, 3★ on Snow / Forest / Plateau / Rock and 1★ on
+  Volcano — the climb gets harder exactly as the garage gets stronger.
+* **Controllability** — the assist is a pure-pursuit lane keeper (look-ahead grows with speed, the
+  command is held steady through a landing so suspension bounce cannot snap the car sideways),
+  steering is speed-sensitive (full lock crawling, about a third of it at 90 km/h), and there is
+  arcade *lane grip*: the sideways component of momentum relative to the road is bled away hardest
+  when the car is furthest off its line, in the air as well as on the ground. This is what makes a
+  3D port of a 2D lane-based game playable instead of chaotic — before it, a tuned car leaving a
+  jump drifted 200–300 m off the track and the stage was unwinnable.
 * **Achievements** — 17, auto-checked after every run/garage purchase, each paying coins (four of
   them are star milestones).
 * **End-of-run screen** — star reveal row, full coin breakdown, new-best flag, next-stage unlock,
@@ -114,6 +127,10 @@ Added for realism on the road:
 
 * **Road surface set** (`Assets/Materials/road_*.png`) — compacted wheel ruts, loose gravel stones,
   potholes and grass creeping over the verges, in albedo + normal + roughness, tinted per biome.
+* **Chassis collision is solved before integration** — the body-corner response used to be added
+  to a force sum that had already been consumed, so a fully inverted car had nothing holding it up
+  and tunnelled through the terrain forever. Order fixed, penetration clamped, plus an
+  anti-tunnel guard that keeps the body centre above the surface.
 * **Contact shadow** — a soft blob decal that follows the terrain normal and the car heading,
   spreading and fading with suspension travel and air time, so the car stays glued to the ground
   even where the sun angle gives no usable shadow.
@@ -173,14 +190,17 @@ data (`src/data.js`), asset library and physics tuning values transfer unchanged
 
 ## 8. Verification
 
-`npm run test` runs 655 assertions headlessly, including: the terrain mesh matching the physics
-heightfield sample-for-sample, the road ribbon matching `heightAt()` to within 1e-4 m and streaming
-/unloading with its chunk, the winding road staying inside the valley and being followable
-(max bend grade under 0.32 m/m), ramps being absent in the start box and present later, road
-surface/traction per world, the off-road penalty applying only off the track, steering assist
-holding the centre line better than no assist, every star milestone crossing exactly at its
-distance, star persistence + stage/world unlocking in the save, and upgrades buying measurable
-distance (123 m stock → 370 m tuned → 752 m maxed on one track), every world being drivable (distance,
+`npm run test` runs 676 assertions headlessly, including: the terrain mesh matching the physics
+heightfield sample-for-sample, the road ribbon matching `heightAt()` to within 1e-4 m and
+streaming/unloading with its chunk, the winding road staying inside the valley and being followable
+(max bend grade under 0.32 m/m), the driving line having real gradient and altitude gain in every
+world (6.2–19.8° local, 13–27 m climbed in the first 600 m), ramps being absent in the start box and
+present later, road surface/traction per world, the off-road penalty applying only off the track, the
+steering assist holding the winding line (average 6.2 m off centre against 8.9 m unassisted), the
+marker-post and tyre-stack dressing streaming with the car, every star milestone crossing exactly at
+its distance, star persistence and stage/world unlocking in the save, and upgrades buying measurable
+distance on one track with one driver bot (111 m stock → 249 m tuned → 267 m maxed in a 15 s window;
+212 m dry vs 1531 m with the full fuel model), every world being drivable (distance,
 speed, wheel contact), braking to a stop, air-balance pitch, rollover detection, upgrades measurably
 changing top speed, distinct per-car behaviour, save round-trips, achievement/daily logic, and a
 GLTFLoader round-trip of every GLB verifying vertex counts, RGBA PBR material sets, real car

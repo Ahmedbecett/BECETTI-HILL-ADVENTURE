@@ -58,6 +58,11 @@ export class Terrain {
     return 1 - smoothstep(this.roadHalf, this.shoulder * 1.9, dz);
   }
 
+  /** Height of the road surface on the centre line — the line the car drives. */
+  roadHeightAt(x) {
+    return this.heightAt(x, this.roadCenterAt(x));
+  }
+
   /** 0..1 how far off the graded track the point is (adds rolling resistance). */
   offRoadAt(x, z) {
     const dz = Math.abs(z - this.roadCenterAt(x));
@@ -74,13 +79,13 @@ export class Terrain {
     if (cached && cached.x === x) return cached.v;
     const density = this.stage.ramps ?? 1;
     let v = 0;
-    const spacing = 150 / Math.max(0.35, density);
+    const spacing = 175 / Math.max(0.45, density);
     const k0 = Math.floor(x / spacing) - 2;
     for (let i = k0; i <= k0 + 4; i++) {
       const h = this._hash(i);
       if (h < 0.22) continue;                       // some stretches are plain
       const cx = i * spacing + h * spacing * 0.6;
-      const d = (x - cx) / (13 + h * 20);
+      const d = (x - cx) / (17 + h * 26);
       const kind = this._hash(i + 9117);
       let shape;
       if (kind > 0.66) {
@@ -91,11 +96,11 @@ export class Terrain {
         shape = Math.exp(-d * d) - 0.45 * Math.exp(-(((x - cx - 18) / 14) ** 2));
       } else {
         // whoop series
-        shape = Math.exp(-d * d) * Math.cos(d * 2.2);
+        shape = Math.exp(-d * d) * Math.cos(d * 1.5);
       }
       // ramps switch on only after the flat start box, then grow with the stage
       const startFade = smoothstep(this.cfg.flat * 0.55, this.cfg.flat * 1.5, x);
-      const amp = (0.7 + h * 1.6) * (0.45 + 0.55 * (this.stage.hilliness ?? 0.5)) * startFade;
+      const amp = (0.7 + h * 1.05) * (0.5 + 0.62 * (this.stage.hilliness ?? 0.5)) * startFade;
       v += shape * amp;
     }
     this._featureCache = { x, v };
@@ -174,14 +179,14 @@ export class Terrain {
     const flat = c.flat;
 
     // long-profile: rolling climb with growing hills
-    const big = (fbm2(x * c.freq * 0.55 + seed, seed * 0.7, 4) - 0.5) * 2 * amp * 1.9;
+    const big = (fbm2(x * c.freq * 0.46 + seed, seed * 0.7, 4) - 0.5) * 2 * amp * 1.55;
     const ridge = Math.pow(ridge2(x * c.freq * 1.6 + seed * 1.3, seed * 2.1, 4), 1.6) * amp * 1.15 * hilliness;
-    const climb = x * (0.007 + 0.013 * hilliness);
+    const climb = x * (0.012 + 0.06 * (c.maxSlope ?? 0.5) * hilliness);
     let base = big + climb;
     // the graded track rolls with the big profile but sheds the harsh high-frequency
     // ridges; the surrounding country keeps all of its drama
     const nearRoad = 1 - smoothstep(this.roadHalf * 1.1, this.cfg.width * 0.5, Math.abs(z - this.roadCenterAt(x)));
-    base += ridge * (1 - nearRoad * 0.52);
+    base += ridge * (1 - nearRoad * (0.52 + 0.42 * (c.maxSlope ?? 0.5)));
 
     // keep the start area gentle and flat
     const startBlend = smoothstep(0, flat, x);
@@ -190,12 +195,14 @@ export class Terrain {
     // lateral wildness, measured from the winding road centre line
     const cz = this.roadCenterAt(x);
     const az = Math.abs(z - cz);
-    const side = smoothstep(c.width * 0.32, c.width * 0.95, az);
-    const sideHills = (fbm2(x * 0.006 + seed * 3, z * 0.006 + seed, 4) - 0.5) * 2 * amp * 2.4 * side;
-    const sideRidge = Math.pow(ridge2(x * 0.01 + seed * 5, z * 0.01 + seed * 7, 4), 1.5) * amp * 3.2 * side;
+    // graded bench: the wild country is held back from the shoulder so a car that
+    // slides off the line lands on an apron it can claw back from, not a cliff
+    const side = smoothstep(c.width * (0.62 + 0.5 * (c.maxSlope ?? 0.5)), c.width * 1.9, az);
+    const sideHills = (fbm2(x * 0.006 + seed * 3, z * 0.006 + seed, 4) - 0.5) * 2 * amp * 2.6 * side;
+    const sideRidge = Math.pow(ridge2(x * 0.01 + seed * 5, z * 0.01 + seed * 7, 4), 1.5) * amp * (2.6 + 3.2 * (c.ridge ?? 0.4)) * side;
 
     // roughness: strong off-road, smoothed on the corridor
-    const roadMask = 1 - smoothstep(c.width * 0.30, c.width * 0.62, az);
+    const roadMask = 1 - smoothstep(this.shoulder * 1.15, c.width * 0.72, az);
     const roughAmp = c.rough * amp * 0.16;
     const rough = (fbm2(x * 0.09 + seed * 11, z * 0.09 + seed * 13, 4) - 0.5) * 2 * roughAmp;
     const micro = (fbm2(x * 0.5 + seed * 17, z * 0.5 + seed * 19, 2) - 0.5) * 2 * roughAmp * 0.18;
@@ -204,7 +211,7 @@ export class Terrain {
     const crown = -Math.pow(clamp(az / this.roadHalf, 0, 1), 2) * 0.24;
     const features = this.roadFeaturesAt(x) * roadMask;
 
-    return base + sideHills + sideRidge + rough * (1 - roadMask * 0.86) + micro * (1 - roadMask * 0.94) + crown * roadMask + features;
+    return base + sideHills + sideRidge + rough * (1 - roadMask * 0.92) + micro * (1 - roadMask * 0.97) + crown * roadMask + features;
   }
 
   normalAt(x, z, out = new THREE.Vector3()) {

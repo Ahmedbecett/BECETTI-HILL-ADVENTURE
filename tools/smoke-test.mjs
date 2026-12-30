@@ -186,7 +186,18 @@ for (const w of WORLDS) {
   ok(mx - mn > 6, `${w.id}: relief range ${(mx - mn).toFixed(1)} m (not flat)`);
   let maxSlope = 0;
   for (let x = 0; x < 600; x += 3) maxSlope = Math.max(maxSlope, t.slopeAt(x, 0));
-  ok(maxSlope > 0.008 && Number.isFinite(maxSlope), `${w.id}: slopes present (max ${maxSlope.toFixed(3)})`);
+  ok(Number.isFinite(maxSlope) && maxSlope > 0.004, `${w.id}: terrain slopes finite (max ${maxSlope.toFixed(3)})`);
+  // the line the player actually drives must have real gradient — a hill-climb game
+  // with a flat road is not a hill-climb game
+  let lineMax = 0, lineRelief = 0, prev = t.roadHeightAt(0);
+  for (let x = 3; x <= 600; x += 3) {
+    const h = t.roadHeightAt(x);
+    lineMax = Math.max(lineMax, Math.abs(h - prev) / 3);
+    lineRelief = Math.max(lineRelief, h);
+    prev = h;
+  }
+  ok(lineMax > 0.06, `${w.id}: driving line has steep sections (max grade ${(Math.atan(lineMax) * 180 / Math.PI).toFixed(1)} deg)`);
+  ok(Math.abs(lineRelief - t.roadHeightAt(0)) > 4, `${w.id}: driving line climbs ${(lineRelief - t.roadHeightAt(0)).toFixed(0)} m`);
   const surf = new Set();
   for (let x = 0; x < 600; x += 7) for (const z of [-40, -10, 0, 10, 40]) surf.add(t.surfaceAt(x, z));
   ok(surf.size >= 2, `${w.id}: ${[...surf].join(',')} surfaces`);
