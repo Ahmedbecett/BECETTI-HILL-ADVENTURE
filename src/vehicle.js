@@ -82,13 +82,19 @@ export class VehiclePhysics {
     this.damperC = 3400 * stats.suspension;
     this.travel = 0.42 * stats.suspension;
     this.gripBase = 1.05 * stats.grip;
-    this.maxSteer = 0.52;
-    this.engineForce = stats.power * 3.1;
+    this.maxSteer = 0.62;
+    // 4WD drivetrain upgrade: without it only the rear axle pulls, so buying it
+    // is a real, measurable climb gain (Hill Climb Racing behaviour).
+    this.fourWD = !!stats.fourWD;
+    this.engineForce = stats.power * (this.fourWD ? 4.7 : 4.35);
     this.brakeForce = 26000 * stats.mass;
     this.stability = stats.stability;
+    this.assist = stats.assist !== false;
+    this.assistSteer = 0;
+    const frontDrive = this.fourWD;
     this.wheels = [
-      { local: new THREE.Vector3(this.wheelBase / 2, -this.rideHeight, this.track / 2), steer: true, drive: true, spin: 0, comp: 0, grounded: false, slip: 0 },
-      { local: new THREE.Vector3(this.wheelBase / 2, -this.rideHeight, -this.track / 2), steer: true, drive: true, spin: 0, comp: 0, grounded: false, slip: 0 },
+      { local: new THREE.Vector3(this.wheelBase / 2, -this.rideHeight, this.track / 2), steer: true, drive: frontDrive, spin: 0, comp: 0, grounded: false, slip: 0 },
+      { local: new THREE.Vector3(this.wheelBase / 2, -this.rideHeight, -this.track / 2), steer: true, drive: frontDrive, spin: 0, comp: 0, grounded: false, slip: 0 },
       { local: new THREE.Vector3(-this.wheelBase / 2, -this.rideHeight, this.track / 2), steer: false, drive: true, spin: 0, comp: 0, grounded: false, slip: 0 },
       { local: new THREE.Vector3(-this.wheelBase / 2, -this.rideHeight, -this.track / 2), steer: false, drive: true, spin: 0, comp: 0, grounded: false, slip: 0 },
     ];
@@ -192,14 +198,16 @@ export class VehiclePhysics {
       }
 
       const surface = world.traction[this.terrain.surfaceAt(mount.x, mount.z)] ?? 0.8;
-      const grip = this.gripBase * surface * (0.55 + 0.45 * clamp(w.comp, 0, 1));
+      // soft, broken ground away from the graded track costs grip and speed
+      const off = this.terrain.offRoadAt ? this.terrain.offRoadAt(mount.x, mount.z) : 0;
+      const grip = this.gripBase * surface * (0.55 + 0.45 * clamp(w.comp, 0, 1)) * (1 - off * 0.15);
       const load = springF / this.mass;
 
       // longitudinal: engine / brake
       let driveF = 0;
       if (w.drive) {
         const speedAbs = Math.abs(this.speed);
-        const powerFalloff = clamp(1 - speedAbs / 62, 0.15, 1);
+        const powerFalloff = clamp(1 - speedAbs / 48, 0.12, 1);
         driveF = input.throttle * this.engineForce * powerFalloff / 4;
         if (input.brake > 0) {
           const bf = clamp(-Math.sign(vLong) * this.brakeForce * input.brake / 4, -grip * load * this.mass * 9, grip * load * this.mass * 9);
@@ -208,15 +216,15 @@ export class VehiclePhysics {
       } else if (input.brake > 0) {
         driveF = clamp(-Math.sign(vLong) * this.brakeForce * input.brake / 4, -grip * load * this.mass * 9, grip * load * this.mass * 9);
       }
-      // rolling resistance + drag
-      driveF -= vLong * 9 * (1 + (1 - grip) * 4);
+      // rolling resistance + drag (much higher off the graded road)
+      driveF -= vLong * 9 * (1 + (1 - grip) * 4 + off * 4.5);
 
       const maxTraction = grip * load * this.mass * 3.2;
       driveF = clamp(driveF, -maxTraction, maxTraction);
       const fLong = gFwd.clone().multiplyScalar(driveF);
 
       // lateral (cornering) force
-      let latF = -vLat * grip * load * this.mass * 1.5;
+      let latF = -vLat * grip * load * this.mass * 2.4;
       latF = clamp(latF, -maxTraction, maxTraction);
       const fLat = gRight.clone().multiplyScalar(latF);
 
@@ -345,7 +353,23 @@ export class VehiclePhysics {
     this.rpm = damp(this.rpm, target, 6, dt);
     this.slip = Math.max(...this.wheels.map((w) => w.slip || 0), 0);
     this.surface = this.terrain.surfaceAt(this.pos.x, this.pos.z);
-    this.steer = damp(this.steer, input.steer || 0, 12, dt);
+    let wanted = input.steer || 0;
+    // steering assist: without player input the car eases onto the winding road,
+    // so the run feels like Hill Climb Racing instead of a slalom test
+    if (this.assist && Math.abs(wanted) < 0.05 && this.groundedTime > 0.05 && this.terrain.roadCenterAt) {
+      const ahead = 7 + this.speed * 0.55;
+      const c0 = this.terrain.roadCenterAt(this.pos.x);
+      const c1 = this.terrain.roadCenterAt(this.pos.x + ahead);
+      const err = (c0 + (c1 - c0) * 0.6) - this.pos.z;
+      const heading = Math.atan2(c1 - c0, ahead);
+      const yaw = Math.atan2(this.forward(this._tmpA).z, this.forward(this._tmpA).x);
+      const track = clamp(err / 3.4, -1, 1) * 0.8 + clamp(heading - yaw, -0.6, 0.6) * 1.9;
+      wanted = clamp(track * clamp(this.speed / 4, 0.25, 1), -0.9, 0.9);
+      this.assistSteer = wanted;
+    } else {
+      this.assistSteer = 0;
+    }
+    this.steer = damp(this.steer, wanted, 12, dt);
     this.wheelSpin += (this.wheels[2]?.contactLong || 0) / Math.max(0.1, this.wheelRadius) * dt;
     // body vibration from roughness + speed
     this.vibration = this.airborne ? 0 : clamp(this.speed / 40, 0, 1) * (0.4 + this.slip * 0.6);

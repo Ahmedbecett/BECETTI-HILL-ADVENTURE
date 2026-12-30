@@ -17,6 +17,19 @@ function paintHex(color) {
   return new THREE.Color(color[0], color[1], color[2]);
 }
 
+/** Lateral distance of a point from the winding road centre line. */
+export function roadDist(terrain, x, z) {
+  return Math.abs(z - terrain.roadCenterAt(x));
+}
+
+/**
+ * Deterministic extra clearance a piece of scenery needs beside the graded
+ * track, so verges stay natural instead of leaving a dead concrete band.
+ */
+export function roadClearance(terrain, x, z, base, spread, rnd) {
+  return roadDist(terrain, x, z) > terrain.roadHalf + base + rnd * spread;
+}
+
 /** Load a GLB and merge every mesh into one geometry with baked vertex colors. */
 export async function loadMerged(url, materialOptions = {}) {
   const key = url + JSON.stringify(materialOptions);
@@ -107,8 +120,10 @@ export class GrassField {
         if (r > density * 0.62 * this.densityScale) continue;
         const wx = gx * cell + r * cell;
         const wz = gz * cell + hash2(gx + 7, gz + 3) * cell;
-        const az = Math.abs(wz);
-        if (az < cfg.width * 0.2 && r > 0.3) continue; // keep the driving line clear
+        const az = roadDist(this.terrain, wx, wz);
+        // nothing grows on the graded track; the verge stays grassy and thick
+        if (az < this.terrain.roadHalf * 0.92) continue;
+        if (az < this.terrain.roadHalf * 1.6 && r > 0.52) continue;
         const h = this.terrain.heightAt(wx, wz);
         const sc = 0.7 + hash3(gx, gz, 1) * 0.9;
         const rot = hash3(gx, gz, 2) * Math.PI * 2;
@@ -191,7 +206,7 @@ export class TreeField {
         if (r > density * 0.36) continue;
         const wx = gx * cell + hash2(gx, gz) * cell;
         const wz = gz * cell + hash2(gx + 13, gz + 5) * cell;
-        if (Math.abs(wz) < this.world.terrain.width * 0.45) continue;
+        if (!roadClearance(this.terrain, wx, wz, 5, 17, hash3(gx, gz, 11))) continue;
         const ti = this.types[Math.floor(hash3(gx, gz, 6) * this.types.length) % this.types.length];
         const mi = this.meshes.findIndex((m) => m.typeIndex === ti);
         if (mi < 0 || counts[mi] >= capEach) continue;
@@ -262,8 +277,8 @@ export class RockField {
         if (r > density * 0.3) continue;
         const wx = gx * cell + hash2(gx, gz) * cell;
         const wz = gz * cell + hash2(gx + 5, gz + 2) * cell;
-        const az = Math.abs(wz);
-        const onRoad = az < this.world.terrain.width * 0.3;
+        const az = roadDist(this.terrain, wx, wz);
+        const onRoad = az < this.terrain.roadHalf;
         if (onRoad && r > density * 0.06) continue; // rare small stones on the road
         const i = Math.floor(hash3(gx, gz, 2) * 4) % 4;
         if (counts[i] >= capEach) continue;
@@ -342,7 +357,7 @@ export class BushField {
         if (r > density * 0.28) continue;
         const wx = gx * cell + hash2(gx, gz) * cell;
         const wz = gz * cell + hash2(gx + 4, gz + 8) * cell;
-        if (Math.abs(wz) < this.world.terrain.width * 0.4) continue;
+        if (!roadClearance(this.terrain, wx, wz, 3.2, 11, hash3(gx, gz, 12))) continue;
         const i = r > density * 0.16 ? 0 : 1;
         if (counts[i] >= capEach) continue;
         const h = this.terrain.heightAt(wx, wz);
@@ -362,7 +377,7 @@ export class BushField {
         if (hash2(gx * 9 + 1, gz * 7 + 6) > 0.22) continue;
         const wx = gx * 4 + hash2(gx, gz) * 4;
         const wz = gz * 4 + hash2(gx + 2, gz + 9) * 4;
-        if (Math.abs(wz) < this.world.terrain.width * 0.35) continue;
+        if (!roadClearance(this.terrain, wx, wz, 1.8, 7, hash3(gx, gz, 13))) continue;
         const h = this.terrain.heightAt(wx, wz);
         const s = this.flowers[fi++];
         s.position.set(wx, h + 0.25, wz);
@@ -421,7 +436,7 @@ export class PropField {
         if (!tpl) continue;
         const wx = gx * this.cell + hash2(gx + 21, gz + 5) * this.cell;
         const wz = gz * this.cell + hash2(gx + 9, gz + 19) * this.cell;
-        if (Math.abs(wz) < this.world.terrain.width * 0.42) continue;
+        if (!roadClearance(this.terrain, wx, wz, 7, 22, hash3(gx, gz, 14))) continue;
         const h = this.terrain.heightAt(wx, wz);
         const mesh = new THREE.Mesh(tpl.geometry, tpl.material);
         mesh.position.set(wx, h - 0.05, wz);
@@ -439,6 +454,116 @@ export class PropField {
     if (!this._built) return;
     for (const p of this.props) this.scene.remove(p.mesh);
     for (const t of this.templates) { t.geometry.dispose(); t.material.dispose(); }
+  }
+}
+
+/* --------------------------------------------------- road dressing */
+/**
+ * Marker posts, reflector piles and tyre stacks along the track edge. These are
+ * what make a 3D road read as a road: they give the eye the curvature before the
+ * car reaches it, and a scale reference for speed. Built procedurally (no GLB)
+ * so it streams with the same window as the rest of the scenery.
+ */
+export class RoadDressing {
+  constructor(scene, terrain, world, stage) {
+    this.scene = scene; this.terrain = terrain; this.world = world; this.stage = stage;
+    this.spacing = 18;
+    this.window = 260;
+    this._built = false;
+  }
+
+  async build() {
+    // post: tapered cylinder with a reflective band, vertex-coloured
+    const post = new THREE.CylinderGeometry(0.055, 0.075, 0.85, 7, 1);
+    const band = new THREE.BoxGeometry(0.17, 0.14, 0.05);
+    const pc = new Float32Array(post.attributes.position.count * 3).fill(0.92);
+    post.setAttribute('color', new THREE.BufferAttribute(pc, 3));
+    const bc = new Float32Array(band.attributes.position.count * 3);
+    for (let i = 0; i < band.attributes.position.count; i++) { bc[i * 3] = 0.86; bc[i * 3 + 1] = 0.12; bc[i * 3 + 2] = 0.1; }
+    band.setAttribute('color', new THREE.BufferAttribute(bc, 3));
+    band.translate(0, 0.3, 0.045);
+    const geo = BufferGeometryUtils.mergeGeometries([post, band], false);
+
+    const cap = Math.min(Math.ceil((this.stage.distance + 400) / this.spacing) * 2, 620);
+    this.capacity = cap;
+    this.tyreCapacity = 120;
+    this.mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.62, metalness: 0.05,
+    }), cap);
+    this.mesh.castShadow = false;
+    this.mesh.receiveShadow = true;
+    this.mesh.frustumCulled = false;
+    this.mesh.count = 0;
+    this.scene.add(this.mesh);
+
+    // tyre stacks on the outside of the tighter bends
+    const tyre = new THREE.TorusGeometry(0.42, 0.16, 7, 14);
+    const tc = new Float32Array(tyre.attributes.position.count * 3);
+    for (let i = 0; i < tyre.attributes.position.count; i++) { tc[i * 3] = 0.09; tc[i * 3 + 1] = 0.09; tc[i * 3 + 2] = 0.1; }
+    tyre.setAttribute('color', new THREE.BufferAttribute(tc, 3));
+    this.tyreMesh = new THREE.InstancedMesh(tyre, new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.94, metalness: 0,
+    }), 120);
+    this.tyreMesh.castShadow = true;
+    this.tyreMesh.frustumCulled = false;
+    this.tyreMesh.count = 0;
+    this.scene.add(this.tyreMesh);
+
+    this._m4 = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler();
+    this._v = new THREE.Vector3(); this._s = new THREE.Vector3();
+    this._built = true;
+    this.lastX = -1e9;
+  }
+
+  update(carX) {
+    if (!this._built) return;
+    const cell = this.spacing;
+    const gx = Math.floor(carX / cell);
+    if (gx === this.lastX) return;
+    this.lastX = gx;
+    const half = this.terrain.roadHalf;
+    let n = 0, nt = 0;
+    const from = Math.floor((carX - 60) / cell), to = Math.floor((carX + this.window) / cell);
+    for (let i = from; i <= to; i++) {
+      const x = i * cell + (i % 3) * 1.4;
+      const heading = this.terrain.roadHeadingAt(x);
+      const ahead = this.terrain.roadHeadingAt(x + 40);
+      const bend = Math.abs(ahead - heading);
+      for (const side of [1, -1]) {
+        const off = half + 1.35 + (i % 4) * 0.09;
+        const px = x - Math.sin(heading) * side * off;
+        const pz = this.terrain.roadCenterAt(x) + Math.cos(heading) * side * off;
+        const py = this.terrain.heightAt(px, pz);
+        if (n < this.capacity) {
+          this._e.set(0, -heading + (side > 0 ? 0 : Math.PI), 0);
+          this._q.setFromEuler(this._e);
+          this._m4.compose(this._v.set(px, py + 0.4, pz), this._q, this._s.set(1, 0.9 + (i % 5) * 0.06, 1));
+          this.mesh.setMatrixAt(n++, this._m4);
+        }
+        // stack tyres where the road turns hardest — the classic corner guard
+        if (bend > 0.042 && side === Math.sign(ahead - heading)) {
+          const stack = bend > 0.09 ? 3 : 2;
+          for (let k = 0; k < stack && nt < this.tyreCapacity; k++) {
+            this._e.set(Math.PI / 2, 0, 0);
+            this._q.setFromEuler(this._e);
+            this._m4.compose(this._v.set(px - Math.sin(heading) * 0.1, py + 0.16 + k * 0.3, pz + Math.cos(heading) * 0.1),
+              this._q, this._s.set(1, 1, 1));
+            this.tyreMesh.setMatrixAt(nt++, this._m4);
+          }
+        }
+      }
+    }
+    this.mesh.count = n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.tyreMesh.count = nt;
+    this.tyreMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  dispose() {
+    if (this.mesh) { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+    if (this.tyreMesh) { this.scene.remove(this.tyreMesh); this.tyreMesh.geometry.dispose(); this.tyreMesh.material.dispose(); }
+    this.mesh = this.tyreMesh = null;
+    this._built = false;
   }
 }
 
@@ -481,13 +606,14 @@ export class Collectibles {
     let ci = 0;
     const seed = this.stage.index * 977 + this.world.id.length * 131;
     for (let x = 42; x < this.stage.distance - 20 && ci < cap; x += 13) {
-      const pattern = hash2(x * 0.01 + seed, seed) ;
+      const pattern = hash2(x * 0.01 + seed, seed);
       const count = 3 + Math.floor(pattern * 4);
-      const baseZ = (hash2(x, seed * 2) - 0.5) * this.world.terrain.width * 0.7;
+      // strings of coins lie along the road so the driving line is rewarded
+      const baseZ = this.terrain.roadCenterAt(x) + (hash2(x, seed * 2) - 0.5) * this.terrain.roadHalf * 1.1;
       for (let k = 0; k < count && ci < cap; k++) {
         const cx = x + k * 1.9;
         const arc = Math.sin(k / Math.max(1, count - 1) * Math.PI) * 1.6;
-        const cz = baseZ + (hash2(cx, k + seed) - 0.5) * 1.2;
+        const cz = this.terrain.roadCenterAt(cx) + (baseZ - this.terrain.roadCenterAt(x)) + (hash2(cx, k + seed) - 0.5) * 1.0;
         const cy = this.terrain.heightAt(cx, cz) + 1.15 + arc;
         this.coins.push({ x: cx, y: cy, z: cz, i: ci });
         ci++;
@@ -497,7 +623,8 @@ export class Collectibles {
     // fuel cans
     let fi = 0;
     for (let x = 90; x < this.stage.distance - 40 && fi < 40; x += 115 + Math.floor(hash2(x, seed * 3) * 60)) {
-      const cz = (hash2(x * 1.7, seed) - 0.5) * this.world.terrain.width * 0.6;
+      const side = hash2(x * 2.3, seed) > 0.5 ? 1 : -1;
+      const cz = this.terrain.roadCenterAt(x) + side * this.terrain.roadHalf * 0.62;
       const cy = this.terrain.heightAt(x, cz) + 0.8;
       this.fuel.push({ x, y: cy, z: cz, i: fi });
       fi++;
@@ -506,9 +633,11 @@ export class Collectibles {
     const gateCount = Math.floor(this.stage.distance / 250);
     for (let g = 1; g <= gateCount; g++) {
       const gx = g * 250;
-      const gy = this.terrain.heightAt(gx, 0);
+      const gz = this.terrain.roadCenterAt(gx);
+      const gy = this.terrain.heightAt(gx, gz);
       const mesh = new THREE.Mesh(this.gateGeo, this.gateMat);
-      mesh.position.set(gx, gy, 0);
+      mesh.position.set(gx, gy, gz);
+      mesh.rotation.y = Math.PI / 2 - this.terrain.roadHeadingAt(gx);
       mesh.castShadow = true;
       this.scene.add(mesh);
       this.gateMeshes.push(mesh);

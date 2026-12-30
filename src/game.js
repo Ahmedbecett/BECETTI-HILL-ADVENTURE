@@ -4,7 +4,7 @@
  * the HUD wiring and the whole run state machine.
  */
 import * as THREE from 'three';
-import { WORLDS, CARS, QUALITY_PRESETS, stageList, carStats, dailyChallenges, PAINTS, RIMS } from './data.js';
+import { WORLDS, CARS, QUALITY_PRESETS, stageList, carStats, dailyChallenges, PAINTS, RIMS, starsForDistance, MAX_STAGE } from './data.js';
 import { SaveSystem } from './save.js';
 import { AudioEngine } from './audio.js';
 import { Input } from './input.js';
@@ -12,7 +12,7 @@ import { Terrain } from './terrain.js';
 import { Sky } from './sky.js';
 import { VehiclePhysics, VehicleView, loadVehicleBody, loadVehicleWheel } from './vehicle.js';
 import { DustSystem, TrackSystem } from './particles.js';
-import { GrassField, TreeField, RockField, BushField, PropField, Collectibles } from './scenery.js';
+import { GrassField, TreeField, RockField, BushField, PropField, Collectibles, RoadDressing } from './scenery.js';
 import { UI } from './ui.js';
 import { clamp, lerp, damp, fmtInt } from './util.js';
 
@@ -127,6 +127,9 @@ export class Game {
     const w = window.innerWidth, h = window.innerHeight;
     this.renderer.setSize(w, h, false);
     if (this.camera) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
+    if (this.composer) {
+      try { this.composer.setSize(w, h); } catch (e) { this.composer = null; }
+    }
     if (this.garageCamera) { this.garageCamera.aspect = w / h; this.garageCamera.updateProjectionMatrix(); }
   }
 
@@ -350,6 +353,7 @@ export class Game {
     this.terrain.ensureChunks(0);
 
     const stats = carStats(this.save.data.cars.selected, this.save.data.upgrades);
+    stats.assist = this.save.data.settings.assist !== false;
     this.carDef = CARS.find((c) => c.id === this.save.data.cars.selected);
     this.physics = new VehiclePhysics(this.terrain, stats);
     this.physics.reset(0, 0);
@@ -365,7 +369,20 @@ export class Game {
     this.rocks = new RockField(scene, this.terrain, world, quality.rocks);
     this.bushes = new BushField(scene, this.terrain, world, Math.round(quality.trees * 0.8));
     this.props = new PropField(scene, this.terrain, world);
+    this.dressing = new RoadDressing(scene, this.terrain, world, stage);
     this.collectibles = new Collectibles(scene, this.terrain, world, stage);
+
+    const shadowTex = new THREE.TextureLoader().load('Assets/Particles/shadow.png');
+    this.contact = new THREE.Mesh(
+      new THREE.CircleGeometry(1, 32),
+      new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, color: 0x000000, opacity: 0.55, depthWrite: false })
+    );
+    this.contact.renderOrder = -1;
+    this.contact.matrixAutoUpdate = true;
+    scene.add(this.contact);
+    this._cNormal = new THREE.Vector3(); this._cFwd = new THREE.Vector3();
+    this._cRight = new THREE.Vector3(); this._cBasis = new THREE.Matrix4();
+    this.wheelR = this.carDef.body.wheelR;
 
     this.dust = new DustSystem(scene, Math.round(1400 * quality.particles));
     this.dust.setDustColor(world.dust);
@@ -399,6 +416,11 @@ export class Game {
       totalEarned: 0,
       rolloverPlayed: false,
       gatesPassed: new Set(),
+      stageDef: stage,
+      stars: 0,
+      starMarks: stage.stars || [],
+      starFlash: 0,
+      nextStar: (stage.stars || [])[0] || stage.distance,
     };
 
     // warm up the scene before the first frame
@@ -408,8 +430,10 @@ export class Game {
       this.rocks.build().catch(() => {}),
       this.bushes.build().catch(() => {}),
       this.props.build().catch(() => {}),
+      this.dressing.build().catch(() => {}),
       this.collectibles.build().catch(() => {}),
     ]);
+    await this._setupPost();
     this.setLoading(1, 'GO!');
     this.audio.startEngine(this.carDef.id);
     this.audio.startAmbient(world.ambient);
@@ -428,7 +452,11 @@ export class Game {
 
   nextStage() {
     const r = this.run;
-    const next = Math.min(6, r.stage + 1);
+    const next = Math.min(MAX_STAGE, r.stage + 1);
+    if (!this.save.stageUnlocked(r.world, next)) {
+      this.ui.toast('Earn at least one star on this stage first');
+      return;
+    }
     this.ui.hideAll();
     this.startRun(r.world, next);
   }
@@ -492,6 +520,15 @@ export class Game {
 
     run.maxX = Math.max(run.maxX, pos.x);
     run.distance = Math.max(0, run.maxX);
+    // five-star milestones along the stage
+    const stars = starsForDistance(run.distance, run.stageDef);
+    if (stars > run.stars) {
+      run.stars = stars;
+      run.starFlash = 1.6;
+      this.audio.play('achievement', 0.55, 1.25);
+      this.ui.showStar(stars);
+    }
+    run.nextStar = (run.stageDef.stars || [])[run.stars] || run.targetDistance;
     run.topSpeed = Math.max(run.topSpeed, phys.speed);
     run.topSpeedDisplay = Math.max(run.topSpeedDisplay || 0, phys.speed);
     if (phys.airborne) { run.airTime += dt; run.bestAir = Math.max(run.bestAir, phys.airTime); }
@@ -572,9 +609,11 @@ export class Game {
     this.rocks.update(pos.x);
     this.bushes.update(pos.x);
     this.props.update(pos.x);
+    this.dressing.update(pos.x);
     this.collectibles.animate(dt);
     this.sky.update(dt, pos, this.camera);
     this.view.update(phys, dt, this.shake);
+    this._updateContact(dt);
 
     // dust from wheels
     if (this.quality.particles > 0.4) {
@@ -618,13 +657,82 @@ export class Game {
     this.ui.updateHUD(run);
   }
 
+  /** Draw with the post chain when it is available, otherwise directly. */
+  _draw(scene, cam) {
+    if (this.composer && cam === this.camera) {
+      try { this.composer.render(); return; } catch (err) {
+        console.warn('BECETTI: post-processing disabled', err);
+        this.composer = null;
+      }
+    }
+    this.renderer.render(scene, cam);
+  }
+
+  /**
+   * Optional post chain (HDR bloom + SMAA + filmic output). Everything is wrapped
+   * so a GPU/driver that dislikes it silently falls back to direct rendering.
+   */
+  async _setupPost() {
+    if (this.composer) { this._disposePost(); }
+    const s = this.save.data.settings;
+    if (!s.post) return;
+    try {
+      const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }, { SMAAPass }] = await Promise.all([
+        import('three/examples/jsm/postprocessing/EffectComposer.js'),
+        import('three/examples/jsm/postprocessing/RenderPass.js'),
+        import('three/examples/jsm/postprocessing/UnrealBloomPass.js'),
+        import('three/examples/jsm/postprocessing/OutputPass.js'),
+        import('three/examples/jsm/postprocessing/SMAAPass.js'),
+      ]);
+      const w = window.innerWidth, h = window.innerHeight;
+      const c = new EffectComposer(this.renderer);
+      c.addPass(new RenderPass(this.runScene, this.camera));
+      if (s.bloom) c.addPass(new UnrealBloomPass(new THREE.Vector2(w, h), 0.24, 0.62, 0.94));
+      c.addPass(new SMAAPass(w * this.renderer.getPixelRatio(), h * this.renderer.getPixelRatio()));
+      c.addPass(new OutputPass());
+      c.setSize(w, h);
+      this.composer = c;
+    } catch (err) {
+      this.composer = null;
+      console.warn('BECETTI: post-processing unavailable', err);
+    }
+  }
+
+  _disposePost() {
+    try { this.composer?.dispose?.(); } catch (e) { /* already gone */ }
+    this.composer = null;
+  }
+
+  /** Soft contact shadow that grounds the car even where the sun is blocked. */
+  _updateContact(dt) {
+    const c = this.contact;
+    if (!c || !this.physics) return;
+    const pos = this.physics.pos;
+    const gy = this.terrain.heightAt(pos.x, pos.z);
+    const air = clamp((pos.y - this.wheelR - gy) / 2.4, 0, 1);
+    c.visible = air < 0.985;
+    c.position.set(pos.x, gy + 0.035, pos.z);
+    const n = this.terrain.normalAt(pos.x, pos.z, this._cNormal);
+    const fwd = this.physics.forward(this._cFwd);
+    fwd.addScaledVector(n, -fwd.dot(n));
+    if (fwd.lengthSq() < 1e-6) fwd.set(1, 0, 0);
+    fwd.normalize();
+    this._cRight.crossVectors(n, fwd).normalize();
+    this._cBasis.makeBasis(fwd, this._cRight, n);
+    c.quaternion.setFromRotationMatrix(this._cBasis);
+    const b = this.carDef.body;
+    const spread = 1 + air * 0.55;
+    c.scale.set(b.length * 0.62 * spread, b.width * 0.78 * spread, 1);
+    c.material.opacity = 0.62 * (1 - air) * (1 - air * 0.35);
+  }
+
   addShake(v) {
     if (!this.save.data.settings.shake) return;
     this.shake = Math.min(1.4, this.shake + v);
   }
 
   updateCamera(dt, pos, phys) {
-    const mode = this.save.data.settings.camera;
+    const mode = this.save.data.settings.camera || 'hill';
     const fwd = phys.forward(new THREE.Vector3());
     const up = phys.up(new THREE.Vector3());
     let desired = new THREE.Vector3();
@@ -636,6 +744,14 @@ export class Game {
     } else if (mode === 'far') {
       desired.copy(pos).addScaledVector(fwd, -13).addScaledVector(up, 5.2 + speedT * 1.6);
       look.copy(pos).addScaledVector(fwd, 3);
+    } else if (mode === 'hill') {
+      // Hill Climb Racing framing: long-lens side view of the car on the road,
+      // car sitting left of centre so the climb ahead stays in frame.
+      const side = 11.4 + speedT * 2.6;
+      desired.set(pos.x - 2.2 - speedT * 2.2, pos.y + 2.5 + speedT * 0.5, pos.z + side);
+      look.set(pos.x + 3.4 + speedT * 3.2, pos.y - 0.1, pos.z);
+      const g = this.terrain.heightAt(desired.x, desired.z) + 2.2;
+      if (desired.y < g) desired.y = g;
     } else {
       desired.copy(pos).addScaledVector(fwd, -(8.2 + speedT * 3.4)).addScaledVector(up, 3.1 + speedT * 0.9);
       look.copy(pos).addScaledVector(fwd, 4.2).addScaledVector(up, 0.5);
@@ -653,10 +769,11 @@ export class Game {
       this.camera.position.y += (Math.random() - 0.5) * s;
       this.camera.position.z += (Math.random() - 0.5) * s;
     }
-    this.camera.up.copy(up).lerp(UP, 0.65).normalize();
+    this.camera.up.copy(mode === 'hill' ? UP : up.clone().lerp(UP, 0.65).normalize());
     this.camera.lookAt(this.runCamLook);
     if (this.shake > 0.001) this.camera.rotation.z += (Math.random() - 0.5) * this.shake * 0.03;
-    this.camera.fov = lerp(this.camera.fov, 54 + speedT * 12, dt * 2.2);
+    const fovTarget = mode === 'hill' ? 36 : mode === 'hood' ? 66 : 54 + speedT * 12;
+    this.camera.fov = lerp(this.camera.fov, fovTarget, dt * 2.6);
     this.camera.updateProjectionMatrix();
   }
 
@@ -706,6 +823,9 @@ export class Game {
 
     const prevBest = this.save.bestFor(run.world);
     run.newBest = run.distance > prevBest;
+    run.stars = starsForDistance(run.distance, stage);
+    run.prevStars = this.save.stageStars(run.world, run.stage);
+    run.newStars = Math.max(0, run.stars - run.prevStars);
 
     this.save.recordRun({
       world: run.world, distance: run.distance, coins: run.coins + reward + distanceBonus + speedBonus + airBonus + flipBonus,
@@ -713,6 +833,9 @@ export class Game {
       fuelLeft, stage: run.stage, won: run.won,
     });
     this.save.checkAchievements();
+    run.nextStage = this.save.stageUnlocked(run.world, Math.min(MAX_STAGE, run.stage + 1))
+      ? Math.min(MAX_STAGE, run.stage + 1) : null;
+    run.starsTotalAfter = this.save.totalStars();
 
     if (run.won) {
       this.audio.play('unlock', 1);
@@ -732,18 +855,26 @@ export class Game {
 
   /* -------------------------------------------------------- teardown */
   disposeRun() {
+    this._disposePost();
+    if (this.contact) {
+      this.contact.geometry.dispose();
+      this.contact.material.map?.dispose();
+      this.contact.material.dispose();
+      this.contact = null;
+    }
     if (this.grass) this.grass.dispose();
     if (this.trees) this.trees.dispose();
     if (this.rocks) this.rocks.dispose();
     if (this.bushes) this.bushes.dispose();
     if (this.props) this.props.dispose();
+    if (this.dressing) this.dressing.dispose();
     if (this.collectibles) this.collectibles.dispose();
     if (this.dust) this.dust.dispose(this.runScene);
     if (this.tracks) this.tracks.dispose(this.runScene);
     if (this.view) this.view.dispose();
     if (this.sky) this.sky.dispose();
     if (this.terrain) this.terrain.dispose();
-    this.grass = this.trees = this.rocks = this.bushes = this.props = null;
+    this.grass = this.trees = this.rocks = this.bushes = this.props = this.dressing = null;
     this.collectibles = this.dust = this.tracks = this.view = this.sky = this.terrain = this.physics = null;
     if (this.runScene) {
       this.runScene.environment?.dispose?.();
@@ -812,12 +943,12 @@ export class Game {
       try {
         if (this.mode === 'run') {
           this.updateRun(dt);
-          this.renderer.render(this.runScene, this.camera);
+          this._draw(this.runScene, this.camera);
         } else if (this.mode === 'paused' || this.mode === 'results') {
           if (this.runScene) {
             this.sky?.update(dt * 0.25, this.physics?.pos || new THREE.Vector3(), this.camera);
             this.dust?.update(dt * 0.3, this.camera);
-            this.renderer.render(this.runScene, this.camera);
+            this._draw(this.runScene, this.camera);
           } else if (this.garageScene) {
             this.updateGarage(dt);
             this.renderer.render(this.garageScene, this.garageCamera);

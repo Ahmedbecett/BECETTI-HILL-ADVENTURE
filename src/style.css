@@ -302,3 +302,65 @@ h2 { letter-spacing: 0.1em; }
   .hud-speed span { font-size: 1.3rem; }
   .menu-buttons { margin-top: 6vh; }
 }
+
+/* ---------------------------------------------------------------- stars */
+.stars { display: inline-flex; gap: 3px; align-items: center; }
+.stars img { width: 17px; height: 17px; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.6)); }
+.stars img.on { filter: drop-shadow(0 0 5px rgba(255, 205, 90, 0.75)); }
+.stars img.off { filter: grayscale(1) brightness(0.42); opacity: 0.75; }
+.stars.compact img { width: 12px; height: 12px; }
+.stars.big img { width: 34px; height: 34px; }
+.stars.stage img { width: 19px; height: 19px; }
+.world-stars { margin-top: 6px; }
+
+.hud-stars {
+  position: absolute; top: 60px; left: 50%; transform: translateX(-50%);
+  padding: 5px 12px; border-radius: 999px;
+  background: rgba(8, 18, 28, 0.62); border: 1px solid rgba(240, 168, 40, 0.35);
+  backdrop-filter: blur(3px);
+}
+
+.hud-progress-ticks { position: absolute; inset: 0; pointer-events: none; }
+.hud-progress-ticks i {
+  position: absolute; top: -4px; width: 2px; height: 14px; margin-left: -1px;
+  background: rgba(255, 236, 180, 0.85); box-shadow: 0 0 5px rgba(255, 200, 90, 0.8);
+}
+
+.hud-star-pop {
+  position: absolute; top: 26%; left: 50%; transform: translate(-50%, 0) scale(0.4);
+  display: flex; align-items: center; gap: 10px;
+  font-size: 40px; font-weight: 900; color: var(--amber-2);
+  text-shadow: 0 3px 18px rgba(0, 0, 0, 0.85);
+  opacity: 0; pointer-events: none;
+}
+.hud-star-pop img { width: 46px; height: 46px; filter: drop-shadow(0 0 14px rgba(255, 205, 90, 0.9)); }
+.hud-star-pop.pop { animation: starPop 1.6s ease-out forwards; }
+@keyframes starPop {
+  0% { opacity: 0; transform: translate(-50%, 18px) scale(0.35); }
+  18% { opacity: 1; transform: translate(-50%, 0) scale(1.18); }
+  32% { transform: translate(-50%, 0) scale(1); }
+  78% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -22px) scale(1.04); }
+}
+
+.result-stars {
+  display: flex; align-items: center; justify-content: center; gap: 14px;
+  margin: 6px 0 14px; padding: 10px;
+  background: radial-gradient(120% 140% at 50% 0%, rgba(240, 168, 40, 0.16), transparent 70%);
+  border-radius: var(--radius);
+}
+.result-stars-note { color: var(--amber-2); font-weight: 800; font-size: 14px; }
+
+/* ------------------------------------------------------- stage list bits */
+.stage-row.cleared { border-color: rgba(240, 168, 40, 0.6); }
+.stage-meta { opacity: 0.85; }
+.stage-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.car-stars { color: var(--muted); font-size: 11px; margin-top: 3px; }
+.stat-drive { margin-top: 4px; font-size: 12px; letter-spacing: 0.06em; color: var(--muted); }
+.stat-bar label em { color: var(--ok); font-style: normal; font-weight: 800; }
+
+/* -------------------------------------------------------- touch steering */
+.tc-left { display: flex; flex-direction: column; gap: 10px; }
+.tc-steer, .tc-balance { display: flex; gap: 10px; }
+.tc-btn-sm { width: 66px; height: 54px; border-radius: 12px; opacity: 0.86; }
+.tc-btn-sm img { width: 24px; height: 24px; }

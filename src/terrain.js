@@ -20,8 +20,92 @@ export class Terrain {
     this.group.name = 'Terrain';
     this.distance = stage.distance;
     this._materials = null;
+    this._road = null;
+    this._roadMeshes = new Map();
     this._tex = null;
+    // graded single-track dimensions (metres from the road centre line)
+    this.roadHalf = 6.1 + (stage.wind?.amp ? Math.min(1.9, stage.wind.amp * 0.05) : 0);
+    this.shoulder = this.roadHalf + 3.1;
     this._buildMaterials();
+  }
+
+  /* --------------------------------------------------------------- road */
+  /**
+   * Centre line of the winding road: a deterministic meander that eases in
+   * after the start so the run always begins straight, exactly like the
+   * single-track roads of Hill Climb Racing.
+   */
+  roadCenterAt(x) {
+    const w = this.stage.wind || { amp: 9, freq: 0.006, wobble: 0.4 };
+    const seed = this.seed;
+    const ease = smoothstep(18, 110, x);
+    const limit = this.cfg.width * 0.34;
+    const a = Math.sin(x * w.freq + seed * 0.37) * w.amp
+      + Math.sin(x * w.freq * 2.3 + seed * 1.13) * w.amp * 0.42 * w.wobble
+      + Math.sin(x * w.freq * 0.41 + seed * 2.7) * w.amp * 0.55;
+    return clamp(a * ease, -limit, limit);
+  }
+
+  /** Tangent direction of the centre line, used to square the road ribbon. */
+  roadHeadingAt(x) {
+    const e = 2;
+    return Math.atan2(this.roadCenterAt(x + e) - this.roadCenterAt(x - e), 2 * e);
+  }
+
+  /** 1 on the tarmac, 0 outside the shoulder. */
+  roadMaskAt(x, z) {
+    const dz = Math.abs(z - this.roadCenterAt(x));
+    return 1 - smoothstep(this.roadHalf, this.shoulder * 1.9, dz);
+  }
+
+  /** 0..1 how far off the graded track the point is (adds rolling resistance). */
+  offRoadAt(x, z) {
+    const dz = Math.abs(z - this.roadCenterAt(x));
+    return smoothstep(this.roadHalf, this.shoulder + 5, dz);
+  }
+
+  /**
+   * Ramps, whoops and crests built into the road itself (Hill Climb Racing
+   * jumps). Localised gaussian humps along x, faded out across the shoulder so
+   * the surrounding terrain keeps its natural shape.
+   */
+  roadFeaturesAt(x) {
+    const cached = this._featureCache;
+    if (cached && cached.x === x) return cached.v;
+    const density = this.stage.ramps ?? 1;
+    let v = 0;
+    const spacing = 150 / Math.max(0.35, density);
+    const k0 = Math.floor(x / spacing) - 2;
+    for (let i = k0; i <= k0 + 4; i++) {
+      const h = this._hash(i);
+      if (h < 0.22) continue;                       // some stretches are plain
+      const cx = i * spacing + h * spacing * 0.6;
+      const d = (x - cx) / (13 + h * 20);
+      const kind = this._hash(i + 9117);
+      let shape;
+      if (kind > 0.66) {
+        // kicker: fast rise, sharp drop-off — the classic launch ramp
+        shape = Math.exp(-d * d) * (1 + 0.5 * Math.tanh(-d));
+      } else if (kind > 0.33) {
+        // tabletop: two crests with a flat between
+        shape = Math.exp(-d * d) - 0.45 * Math.exp(-(((x - cx - 18) / 14) ** 2));
+      } else {
+        // whoop series
+        shape = Math.exp(-d * d) * Math.cos(d * 2.2);
+      }
+      // ramps switch on only after the flat start box, then grow with the stage
+      const startFade = smoothstep(this.cfg.flat * 0.55, this.cfg.flat * 1.5, x);
+      const amp = (0.7 + h * 1.6) * (0.45 + 0.55 * (this.stage.hilliness ?? 0.5)) * startFade;
+      v += shape * amp;
+    }
+    this._featureCache = { x, v };
+    return v;
+  }
+
+  _hash(i) {
+    let h = (i * 374761393 + this.seed * 668265263) >>> 0;
+    h = (h ^ (h >>> 13)) >>> 0; h = (h * 1274126177) >>> 0;
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
   }
 
   _buildMaterials() {
@@ -33,10 +117,19 @@ export class Terrain {
       if (srgb) t.colorSpace = THREE.SRGBColorSpace;
       return t;
     };
+    const roadTile = (t, repeat) => {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(1, repeat);
+      t.anisotropy = 16;
+      return t;
+    };
     this._tex = {
       albedo: load(`Assets/Terrain/${w.id}_albedo.png`),
       normal: load(`Assets/Terrain/${w.id}_normal.png`, false),
       rough: load(`Assets/Terrain/${w.id}_rough.png`, false),
+      roadAlbedo: roadTile(load('Assets/Materials/road_albedo.png'), 1),
+      roadNormal: roadTile(load('Assets/Materials/road_normal.png', false), 1),
+      roadRough: roadTile(load('Assets/Materials/road_rough.png', false), 1),
     };
     const mat = new THREE.MeshStandardMaterial({
       map: this._tex.albedo,
@@ -48,10 +141,32 @@ export class Terrain {
       dithering: true,
     });
     this._materials = mat;
+
+    // The graded track is its own surface: compacted gravel/dirt coloured to the
+    // biome, with rut detail from the road texture set.
+    const d = w.palette.dirt;
+    this._roadMaterial = new THREE.MeshStandardMaterial({
+      map: this._tex.roadAlbedo,
+      normalMap: this._tex.roadNormal,
+      roughnessMap: this._tex.roadRough,
+      normalScale: new THREE.Vector2(1.25, 1.25),
+      color: new THREE.Color(d[0] / 255 * 1.12, d[1] / 255 * 1.1, d[2] / 255 * 1.08),
+      roughness: 1,
+      metalness: 0.01,
+      vertexColors: true,
+      dithering: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
   }
 
   /** Raw terrain height — single source of truth for physics + meshes. */
   heightAt(x, z) {
+    return this._heightAt(x, z);
+  }
+
+  _heightAt(x, z) {
     const c = this.cfg;
     const seed = this.seed;
     const hilliness = clamp(0.25 + (this.stage.index - 1) * 0.14, 0.25, 1) * (c.ridge * 0.6 + 0.4);
@@ -61,15 +176,20 @@ export class Terrain {
     // long-profile: rolling climb with growing hills
     const big = (fbm2(x * c.freq * 0.55 + seed, seed * 0.7, 4) - 0.5) * 2 * amp * 1.9;
     const ridge = Math.pow(ridge2(x * c.freq * 1.6 + seed * 1.3, seed * 2.1, 4), 1.6) * amp * 1.15 * hilliness;
-    const climb = x * (0.012 + 0.02 * hilliness);
-    let base = big + ridge + climb;
+    const climb = x * (0.007 + 0.013 * hilliness);
+    let base = big + climb;
+    // the graded track rolls with the big profile but sheds the harsh high-frequency
+    // ridges; the surrounding country keeps all of its drama
+    const nearRoad = 1 - smoothstep(this.roadHalf * 1.1, this.cfg.width * 0.5, Math.abs(z - this.roadCenterAt(x)));
+    base += ridge * (1 - nearRoad * 0.52);
 
     // keep the start area gentle and flat
     const startBlend = smoothstep(0, flat, x);
     base *= startBlend;
 
-    // lateral wildness
-    const az = Math.abs(z);
+    // lateral wildness, measured from the winding road centre line
+    const cz = this.roadCenterAt(x);
+    const az = Math.abs(z - cz);
     const side = smoothstep(c.width * 0.32, c.width * 0.95, az);
     const sideHills = (fbm2(x * 0.006 + seed * 3, z * 0.006 + seed, 4) - 0.5) * 2 * amp * 2.4 * side;
     const sideRidge = Math.pow(ridge2(x * 0.01 + seed * 5, z * 0.01 + seed * 7, 4), 1.5) * amp * 3.2 * side;
@@ -80,10 +200,11 @@ export class Terrain {
     const rough = (fbm2(x * 0.09 + seed * 11, z * 0.09 + seed * 13, 4) - 0.5) * 2 * roughAmp;
     const micro = (fbm2(x * 0.5 + seed * 17, z * 0.5 + seed * 19, 2) - 0.5) * 2 * roughAmp * 0.18;
 
-    // gentle road crown
-    const crown = -Math.pow(clamp(az / (c.width * 0.5), 0, 1), 2) * 0.35;
+    // graded road: crowned surface, smoothed roughness, plus built-in ramps
+    const crown = -Math.pow(clamp(az / this.roadHalf, 0, 1), 2) * 0.24;
+    const features = this.roadFeaturesAt(x) * roadMask;
 
-    return base + sideHills + sideRidge + rough * (1 - roadMask * 0.72) + micro * (1 - roadMask * 0.85) + crown;
+    return base + sideHills + sideRidge + rough * (1 - roadMask * 0.86) + micro * (1 - roadMask * 0.94) + crown * roadMask + features;
   }
 
   normalAt(x, z, out = new THREE.Vector3()) {
@@ -101,8 +222,9 @@ export class Terrain {
 
   /** surface type for traction + dust + audio */
   surfaceAt(x, z) {
-    const az = Math.abs(z);
+    const az = Math.abs(z - this.roadCenterAt(x));
     const c = this.cfg;
+    if (az < this.roadHalf * 1.15) return 'road';          // the graded track
     if (az < c.width * 0.42) {
       const r = fbm2(x * 0.05 + this.seed, z * 0.05, 3);
       if (this.world.id === 'desert') return r > 0.62 ? 'sand' : 'dirt';
@@ -137,6 +259,8 @@ export class Terrain {
       if (i < first - 1 || i > last + 1) {
         this.group.remove(ch.mesh);
         ch.mesh.geometry.dispose();
+        const road = this._roadMeshes.get(i);
+        if (road) { this.group.remove(road); road.geometry.dispose(); this._roadMeshes.delete(i); }
         this.chunks.delete(i);
       }
     }
@@ -166,8 +290,8 @@ export class Terrain {
         uvs[q] = x * tile; uvs[q + 1] = z * tile;
         q += 2;
         // vertex tint: dirt corridor + rock on steep + snow dusting
-        const az = Math.abs(z);
-        const corridor = 1 - smoothstep(this.cfg.width * 0.28, this.cfg.width * 0.5, az);
+        const az = Math.abs(z - this.roadCenterAt(x));
+        const corridor = 1 - smoothstep(this.roadHalf * 1.4, this.cfg.width * 0.5, az);
         const slope = 1 - n.y;
         let r = 1, g = 1, b = 1;
         const dust = this.world.dust;
@@ -201,7 +325,73 @@ export class Terrain {
     mesh.castShadow = false;
     mesh.matrixAutoUpdate = false;
     this.group.add(mesh);
+    this._buildRoad(index);
     this.chunks.set(index, { mesh, geo });
+  }
+
+  /**
+   * Graded road ribbon: a strip that follows the meander and the hills, sampled
+   * from the very same heightAt() the physics uses, so tyres and tarmac can
+   * never disagree. Cross-section is crowned and darkens into the verge.
+   */
+  _buildRoad(index) {
+    const L = this.chunkLen, step = Math.max(1.8, this.step * 0.9);
+    const x0 = index * L;
+    const nx = Math.ceil(L / step) + 1;
+    const cols = [-1.32, -1.0, -0.62, -0.22, 0, 0.22, 0.62, 1.0, 1.32];
+    const nz = cols.length;
+    const half = this.roadHalf + 0.9;
+    const positions = new Float32Array(nx * nz * 3);
+    const normals = new Float32Array(nx * nz * 3);
+    const uvs = new Float32Array(nx * nz * 2);
+    const colors = new Float32Array(nx * nz * 3);
+    const nrm = new THREE.Vector3();
+    let p = 0, q = 0;
+    let vAcc = 0, prevX = x0, prevZ = this.roadCenterAt(x0);
+    for (let i = 0; i < nx; i++) {
+      const x = x0 + i * step;
+      const h = this.roadHeadingAt(x);
+      const cz = this.roadCenterAt(x);
+      vAcc += Math.hypot(x - prevX, cz - prevZ);
+      prevX = x; prevZ = cz;
+      const v = vAcc / 5.5;
+      for (let j = 0; j < nz; j++) {
+        const s = cols[j] * half;
+        const px = x - Math.sin(h) * s;
+        const pz = cz + Math.cos(h) * s;
+        positions[p] = px; positions[p + 1] = this.heightAt(px, pz) + 0.018; positions[p + 2] = pz;
+        this.normalAt(px, pz, nrm);
+        normals[p] = nrm.x; normals[p + 1] = nrm.y; normals[p + 2] = nrm.z;
+        p += 3;
+        uvs[q] = (cols[j] * 0.5 + 0.5) * 0.9 + 0.05; uvs[q + 1] = v;
+        q += 2;
+        // verge darkening + faint wheel-track shading in the centre
+        const edge = smoothstep(0.62, 1.32, Math.abs(cols[j]));
+        const rut = 1 - Math.exp(-(((Math.abs(cols[j]) - 0.34) / 0.14) ** 2)) * 0.12;
+        const c = (1 - edge * 0.34) * rut;
+        colors[p / 3 * 3 - 3] = c; colors[p / 3 * 3 - 2] = c * 0.985; colors[p / 3 * 3 - 1] = c * 0.96;
+      }
+    }
+    const idx = [];
+    for (let i = 0; i < nx - 1; i++) {
+      for (let j = 0; j < nz - 1; j++) {
+        const a = i * nz + j, b = a + 1, c = a + nz, d = c + 1;
+        idx.push(a, c, b, b, c, d);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setIndex(idx);
+    const mesh = new THREE.Mesh(geo, this._roadMaterial);
+    mesh.receiveShadow = true;
+    mesh.castShadow = false;
+    mesh.matrixAutoUpdate = false;
+    mesh.name = `road_${index}`;
+    this.group.add(mesh);
+    this._roadMeshes.set(index, mesh);
   }
 
   dispose() {
@@ -209,8 +399,11 @@ export class Terrain {
       this.group.remove(ch.mesh);
       ch.geo.dispose();
     }
+    for (const [, m] of this._roadMeshes) { this.group.remove(m); m.geometry.dispose(); }
+    this._roadMeshes.clear();
     this.chunks.clear();
     Object.values(this._tex).forEach((t) => t.dispose());
     this._materials.dispose();
+    this._roadMaterial.dispose();
   }
 }

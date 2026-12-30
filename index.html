@@ -147,7 +147,13 @@
       <div class="hud-stat"><span class="hud-label">COINS</span><b id="hud-coins">0</b></div>
       <div class="hud-speed"><span id="hud-speed">0</span><small>km/h</small></div>
     </div>
-    <div class="hud-progress"><div id="hud-progress-fill"></div><div id="hud-progress-marker"></div></div>
+    <div class="hud-stars" id="hud-stars" aria-label="stage stars"></div>
+    <div class="hud-progress">
+      <div id="hud-progress-fill"></div>
+      <div class="hud-progress-ticks" id="hud-progress-ticks"></div>
+      <div id="hud-progress-marker"></div>
+    </div>
+    <div class="hud-star-pop" id="hud-star-pop"><img src="/Assets/Icons/star.png" alt="" /><b id="hud-star-pop-n">1</b></div>
     <div class="hud-fuel">
       <img src="/Assets/Icons/fuel.png" alt="" />
       <div class="fuel-bar"><div id="hud-fuel-fill"></div></div>
@@ -161,8 +167,14 @@
   <!-- ======================= TOUCH CONTROLS ======================= -->
   <div id="touch-controls">
     <div class="tc-left">
-      <button class="tc-btn" id="tc-balance-left"><img src="/Assets/Icons/back.png" alt="Balance Left" /></button>
-      <button class="tc-btn" id="tc-balance-right"><img src="/Assets/Icons/flag.png" alt="Balance Right" /></button>
+      <div class="tc-steer">
+        <button class="tc-btn tc-btn-sm" id="tc-steer-left" aria-label="Steer left"><img src="/Assets/Icons/back.png" alt="" /></button>
+        <button class="tc-btn tc-btn-sm" id="tc-steer-right" aria-label="Steer right"><img src="/Assets/Icons/play.png" alt="" /></button>
+      </div>
+      <div class="tc-balance">
+        <button class="tc-btn tc-btn-sm" id="tc-balance-left" aria-label="Rotate back"><img src="/Assets/Icons/reset.png" alt="" /></button>
+        <button class="tc-btn tc-btn-sm" id="tc-balance-right" aria-label="Rotate forward"><img src="/Assets/Icons/star.png" alt="" /></button>
+      </div>
     </div>
     <div class="tc-right">
       <button class="tc-btn tc-brake" id="tc-brake"><img src="/Assets/Icons/reset.png" alt="Brake" /></button>
@@ -186,6 +198,7 @@
     <div class="panel narrow">
       <img class="logo-img small" src="/Assets/UI/logo.png" alt="BECETTI HILL ADVENTURE" />
       <h2 id="results-title">RUN COMPLETE</h2>
+      <div class="result-stars" id="result-stars" aria-label="stars earned"></div>
       <div id="results-body" class="results-body"></div>
       <button class="btn btn-primary" id="btn-replay">REPLAY</button>
       <button class="btn" id="btn-next-stage">NEXT STAGE</button>

@@ -371,3 +371,55 @@ export function grassGroundTextures(palette) {
   });
   return { albedo, normal: heightToNormal(height, 1.8), rough: grayscaleToRoughness(height, 0.6, 0.95) };
 }
+
+/**
+ * Graded single-track road surface (Hill Climb Racing style dirt/gravel lane).
+ * u runs across the road (0 = left verge, 1 = right verge), v along the drive
+ * direction, so the two compacted wheel ruts are vertical stripes that tile
+ * seamlessly down the road.
+ */
+export function roadTextures(size = 512) {
+  const height = createImage(size);
+  const rutA = 0.3, rutB = 0.7;
+  const rut = (u) => Math.exp(-(((u - rutA) / 0.085) ** 2)) + Math.exp(-(((u - rutB) / 0.085) ** 2));
+  const albedo = genTexture(size, (u, v) => {
+    const grain = fbm2(u * 26, v * 26, 5);
+    const coarse = fbm2(u * 7 + 3.1, v * 5.5 + 1.7, 4);
+    let c = mix([126, 110, 88], [176, 156, 124], grain * 0.65 + coarse * 0.35);
+    // compacted wheel tracks: darker and slightly greyer
+    const r = rut(u);
+    c = mix(c, [104, 92, 76], Math.min(1, r * 0.85));
+    // loose gravel stones
+    const stone = valueNoise2(u * 150, v * 150);
+    const stoneMask = smoothstep(0.78, 0.95, stone);
+    c = mix(c, [206, 198, 184], stoneMask * 0.55);
+    const pebble = smoothstep(0.9, 0.99, valueNoise2(u * 62 + 21, v * 62 + 7));
+    c = mix(c, [72, 64, 54], pebble * 0.5);
+    // potholes / soft patches
+    const patch = smoothstep(0.68, 0.88, fbm2(u * 4.5 + 41, v * 3.2 + 17, 4));
+    c = mix(c, [82, 68, 52], patch * 0.55);
+    // verges creep in at the edges: gravel grades into dirt and grass flecks
+    const edge = smoothstep(0.86, 0.99, Math.abs(u * 2 - 1));
+    c = mix(c, [96, 92, 66], edge * 0.7);
+    const tuft = smoothstep(0.62, 0.9, fbm2(u * 34 + 5, v * 34 + 9, 3));
+    c = mix(c, [78, 104, 58], edge * tuft * 0.8);
+    c = addNoise(c, valueNoise2(u * 260, v * 260), 14);
+    const h = grain * 0.55 + coarse * 0.2 - r * 0.35 - patch * 0.25 + stoneMask * 0.3 + pebble * 0.25 + edge * 0.12;
+    const hh = clamp(h, 0, 1);
+    setPixel(height, Math.floor(u * size), Math.floor(v * size), hh * 255, hh * 255, hh * 255, 255);
+    return [clamp(c[0], 0, 255), clamp(c[1], 0, 255), clamp(c[2], 0, 255), 255];
+  });
+  return { albedo, normal: heightToNormal(height, 2.2), rough: grayscaleToRoughness(height, 0.72, 0.99) };
+}
+
+/** Soft vehicle contact shadow (RGBA, used as a blended decal under the car). */
+export function shadowBlobTexture(size = 128) {
+  return genTexture(size, (u, v) => {
+    const dx = (u - 0.5) * 2, dy = (v - 0.5) * 2;
+    const d = Math.hypot(dx, dy);
+    const core = clamp(1 - Math.pow(clamp(d / 0.94, 0, 1), 2.4), 0, 1);
+    const grain = valueNoise2(u * 24 + 3, v * 24 + 7) * 0.1;
+    const a = clamp(core - grain, 0, 1);
+    return [26, 24, 22, Math.round(a * 235)];
+  });
+}

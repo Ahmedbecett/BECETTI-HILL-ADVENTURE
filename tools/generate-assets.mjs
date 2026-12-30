@@ -159,6 +159,8 @@ function buildMusic() {
     forest: { base: 196, scale: [0, 3, 5, 7, 10], g: 0.1 },
     volcano: { base: 146.8, scale: [0, 1, 5, 6, 10], g: 0.11 },
     countryside: { base: 293.7, scale: [0, 2, 4, 7, 9], g: 0.1 },
+    rock: { base: 174.6, scale: [0, 3, 5, 7, 10], g: 0.105 },
+    plateau: { base: 233.1, scale: [0, 2, 5, 7, 9], g: 0.095 },
   };
   for (const [id, cfg] of Object.entries(worldMusic)) {
     const bdur = 24;
@@ -237,6 +239,11 @@ function buildTextures() {
   savePNG(wood.albedo, 'Materials/wood_albedo.png'); savePNG(wood.normal, 'Materials/wood_normal.png'); savePNG(wood.rough, 'Materials/wood_rough.png');
   const carbon = TEX.carbonTexture();
   savePNG(carbon, 'Materials/carbon_albedo.png');
+  savePNG(TEX.shadowBlobTexture(), 'Particles/shadow.png');
+  const road = TEX.roadTextures();
+  savePNG(road.albedo, 'Materials/road_albedo.png');
+  savePNG(road.normal, 'Materials/road_normal.png');
+  savePNG(road.rough, 'Materials/road_rough.png');
   for (const t of TREE_TYPES) {
     savePNG(TEX.leafTexture(t.leaf), `Materials/leaf_${t.id}.png`);
   }

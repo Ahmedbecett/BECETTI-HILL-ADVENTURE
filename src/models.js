@@ -21,7 +21,7 @@ export const VEHICLES = [
     power: 1250, grip: 1.05, suspension: 1.1, stability: 1.15, fuel: 1.2, mass: 1.15,
     body: { length: 4.4, width: 1.95, height: 1.05, cabin: 0.58, ride: 0.38, wheelR: 0.40, wheelW: 0.30, track: 1.62, bed: true,
       cowl: 0.14, roofFront: 0.03, roofRear: -0.17, cabRear: -0.3, tail: 0.86, noseTop: 0.74 },
-    desc: 'Heavy pickup with a long wheelbase and big torque.',
+    desc: 'Heavy pickup with a long wheelbase and big torque.', starsReq: 3,
   },
   {
     id: 'rhino', name: 'BECETTI Rhino', class: 'Off-Road SUV', price: 22000,
@@ -29,7 +29,7 @@ export const VEHICLES = [
     power: 1500, grip: 1.15, suspension: 1.3, stability: 1.3, fuel: 1.3, mass: 1.3,
     body: { length: 4.3, width: 2.0, height: 1.14, cabin: 0.62, ride: 0.44, wheelR: 0.44, wheelW: 0.32, track: 1.66, roofRack: true,
       cowl: 0.16, roofFront: 0.05, roofRear: -0.30, cabRear: -0.43, tail: 0.93, noseTop: 0.78 },
-    desc: 'Long-travel suspension SUV built for mountain climbs.',
+    desc: 'Long-travel suspension SUV built for mountain climbs.', starsReq: 12,
   },
   {
     id: 'viper', name: 'BECETTI Viper', class: 'Dune Buggy', price: 38000,
@@ -37,7 +37,7 @@ export const VEHICLES = [
     power: 1900, grip: 1.05, suspension: 1.5, stability: 0.9, fuel: 1.0, mass: 0.85,
     body: { length: 3.4, width: 1.85, height: 0.98, cabin: 0.44, ride: 0.42, wheelR: 0.40, wheelW: 0.34, track: 1.6, cage: true,
       cowl: 0.10, roofFront: -0.01, roofRear: -0.2, cabRear: -0.33, tail: 0.88, noseTop: 0.66 },
-    desc: 'Featherweight buggy with huge suspension travel and air time.',
+    desc: 'Featherweight buggy with huge suspension travel and air time.', starsReq: 24,
   },
   {
     id: 'titan', name: 'BECETTI Titan', class: 'Monster Truck', price: 65000,
@@ -45,7 +45,7 @@ export const VEHICLES = [
     power: 2500, grip: 1.25, suspension: 1.7, stability: 1.2, fuel: 1.5, mass: 1.6,
     body: { length: 4.6, width: 2.2, height: 1.55, cabin: 0.56, ride: 0.62, wheelR: 0.62, wheelW: 0.44, track: 1.9, monster: true,
       cowl: 0.12, roofFront: 0.0, roofRear: -0.2, cabRear: -0.34, tail: 0.9, noseTop: 0.72 },
-    desc: 'Monster truck with colossal tires and brutal power.',
+    desc: 'Monster truck with colossal tires and brutal power.', starsReq: 40,
   },
 ];
 

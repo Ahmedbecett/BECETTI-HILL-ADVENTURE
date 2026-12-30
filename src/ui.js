@@ -1,5 +1,5 @@
 /** BECETTI UI controller — DOM screens, menus, HUD, toasts and touch controls. */
-import { WORLDS, CARS, UPGRADES, PAINTS, RIMS, ACHIEVEMENTS, stageList, dailyChallenges, QUALITY_PRESETS, carStats } from './data.js';
+import { WORLDS, CARS, UPGRADES, PAINTS, RIMS, ACHIEVEMENTS, stageList, dailyChallenges, QUALITY_PRESETS, carStats, MAX_STAGE, MAX_STARS, STAT_LIMITS } from './data.js';
 import { fmtInt, fmtMoney, formatTime } from './util.js';
 
 const $ = (id) => document.getElementById(id);
@@ -93,10 +93,14 @@ export class UI {
     $('tc-brake').dataset.v = 1;
     $('tc-balance-left').dataset.v = -1;
     $('tc-balance-right').dataset.v = 1;
+    $('tc-steer-left').dataset.v = -1;
+    $('tc-steer-right').dataset.v = 1;
     bind('tc-gas', 'throttle');
     bind('tc-brake', 'brake');
     bind('tc-balance-left', 'balance');
     bind('tc-balance-right', 'balance');
+    bind('tc-steer-left', 'steer');
+    bind('tc-steer-right', 'steer');
   }
 
   /* ------------------------------------------------------------- worlds */
@@ -105,7 +109,7 @@ export class UI {
     grid.innerHTML = '';
     WORLDS.forEach((w, i) => {
       const prog = this.save.data.progress[w.id];
-      const unlocked = i === 0 || (prog && prog.runs > 0) || this.save.data.progress[WORLDS[i - 1].id]?.runs > 0 || (prog && prog.best > 0);
+      const unlocked = this.save.worldUnlocked(w.id);
       const card = document.createElement('div');
       card.className = 'world-card' + (unlocked ? '' : ' locked');
       const banner = document.createElement('div');
@@ -124,12 +128,16 @@ export class UI {
       card.appendChild(name);
       const tag = document.createElement('div');
       tag.className = 'world-tag';
-      tag.textContent = unlocked ? w.tagline : 'Complete the previous world to unlock';
+      tag.textContent = unlocked ? w.tagline : `${w.tagline} — unlock by starring the previous world`;
       card.appendChild(tag);
       const best = document.createElement('div');
       best.className = 'world-best';
-      best.textContent = unlocked ? `BEST ${fmtInt(prog?.best || 0)} m · STAGE ${prog?.stage || 1}` : '';
+      const cap = MAX_STAGE * MAX_STARS;
+      best.textContent = unlocked
+        ? `${this.save.stars(w.id)}/${cap} ★ · BEST ${fmtInt(prog?.best || 0)} m`
+        : `${this.save.stars(WORLDS[i - 1].id)}/${cap} ★ in ${WORLDS[i - 1].name} to unlock`;
       card.appendChild(best);
+      card.appendChild(this.starRow(this.save.stars(w.id), 5, 'compact world-stars'));
       if (unlocked) card.onclick = () => {
         this.game.audio.play('click');
         this.selectedWorld = w.id;
@@ -145,24 +153,38 @@ export class UI {
     $('stages-title').textContent = `${w.name.toUpperCase()} · STAGES`;
     const list = $('stage-list');
     list.innerHTML = '';
-    const stageProg = this.save.stageFor(w.id);
     stageList(w.id).forEach((s) => {
-      const locked = s.index > stageProg;
+      const locked = !this.save.stageUnlocked(w.id, s.index);
+      const earned = this.save.stageStars(w.id, s.index);
+      const prog = this.save.data.progress[w.id] || {};
       const row = document.createElement('div');
-      row.className = 'stage-row' + (locked ? ' locked' : '');
+      row.className = 'stage-row' + (locked ? ' locked' : '') + (earned >= 5 ? ' cleared' : '');
       row.innerHTML = `
         <div class="stage-num">${s.index}</div>
         <div class="stage-info">
           <b>${s.name}</b>
-          <small>${s.description} · ${fmtInt(s.distance)} m · reward ${fmtMoney(s.reward)}</small>
+          <small>${s.description}</small>
+          <small class="stage-meta">${fmtInt(s.distance)} m · reward ${fmtMoney(s.reward)} · ${s.fuelCans} fuel · best ${fmtInt(prog[`s${s.index}_best`] || prog.best || 0)} m</small>
         </div>
-        ${locked ? '<span class="badge">LOCKED</span>' : '<span class="stage-check">▶ PLAY</span>'}
+        <div class="stage-right"></div>
       `;
-      if (!locked) row.onclick = () => {
-        this.game.audio.play('click');
-        this.selectedStage = s.index;
-        this.game.startRun(w.id, s.index);
-      };
+      row.querySelector('.stage-right').appendChild(this.starRow(earned, 5, 'stage'));
+      if (locked) {
+        const b = document.createElement('span');
+        b.className = 'badge';
+        b.textContent = 'LOCKED';
+        row.querySelector('.stage-right').appendChild(b);
+      } else {
+        const go = document.createElement('span');
+        go.className = 'stage-check';
+        go.textContent = earned >= 5 ? '★ REPLAY' : '▶ PLAY';
+        row.querySelector('.stage-right').appendChild(go);
+        row.onclick = () => {
+          this.game.audio.play('click');
+          this.selectedStage = s.index;
+          this.game.startRun(w.id, s.index);
+        };
+      }
       list.appendChild(row);
     });
   }
@@ -183,6 +205,8 @@ export class UI {
     CARS.forEach((c) => {
       const isOwned = owned.includes(c.id);
       const isSel = selected === c.id;
+      const needStars = c.starsReq || 0;
+      const starOk = this.save.totalStars() >= needStars;
       const paint = this.save.data.cars.paints[c.id] || c.paint;
       const card = document.createElement('div');
       card.className = 'car-card' + (isSel ? ' selected' : '') + (isOwned ? '' : ' locked');
@@ -192,6 +216,7 @@ export class UI {
           <b>${c.name}</b>
           <small>${c.class}</small>
           ${isOwned ? '' : `<div class="car-price">${fmtMoney(c.price)}</div>`}
+          ${isOwned || starOk ? '' : `<div class="car-stars">needs ${needStars} ★ (${this.save.totalStars()})</div>`}
         </div>
         ${isSel ? '<span class="badge amber">SELECTED</span>' : ''}
       `;
@@ -203,6 +228,9 @@ export class UI {
           this.game.refreshGarageCar();
           this.renderGarageCars();
           this.renderGaragePanel();
+        } else if (!starOk) {
+          this.game.audio.play('click');
+          this.toast(`${c.name} needs ${needStars} stars — you have ${this.save.totalStars()}`);
         } else if (this.save.spend(c.price)) {
           this.save.data.cars.owned.push(c.id);
           this.save.data.cars.selected = c.id;
@@ -232,12 +260,16 @@ export class UI {
       const bars = document.createElement('div');
       bars.className = 'stat-bars';
       const pct = (v, max) => Math.min(100, (v / max) * 100);
+      const up = this.save.data.upgrades;
+      const next = carStats(carId, { ...up, engine: (up.engine || 0) + 1, turbo: (up.turbo || 0) + 1 });
+      const gain = Math.round(next.power - stats.power);
       bars.innerHTML = `
-        <div class="stat-bar"><label><span>POWER</span><span>${Math.round(stats.power)} hp</span></label><div class="bar"><i style="width:${pct(stats.power, 4000)}%"></i></div></div>
-        <div class="stat-bar"><label><span>GRIP</span><span>${Math.round(stats.grip * 100)}%</span></label><div class="bar"><i style="width:${pct(stats.grip, 2)}%"></i></div></div>
-        <div class="stat-bar"><label><span>SUSPENSION</span><span>${Math.round(stats.suspension * 100)}%</span></label><div class="bar"><i style="width:${pct(stats.suspension, 2.4)}%"></i></div></div>
-        <div class="stat-bar"><label><span>FUEL</span><span>${Math.round(stats.fuel * 100)}%</span></label><div class="bar"><i style="width:${pct(stats.fuel, 2.2)}%"></i></div></div>
-        <div class="stat-bar"><label><span>STABILITY</span><span>${Math.round(stats.stability * 100)}%</span></label><div class="bar"><i style="width:${pct(stats.stability, 2.2)}%"></i></div></div>
+        <div class="stat-bar"><label><span>POWER</span><span>${Math.round(stats.power)} hp${gain > 0 ? ` <em>+${gain}</em>` : ''}</span></label><div class="bar"><i style="width:${pct(stats.power, STAT_LIMITS.power)}%"></i></div></div>
+        <div class="stat-bar"><label><span>GRIP</span><span>${Math.round(stats.grip * 100)}%</span></label><div class="bar"><i style="width:${pct(stats.grip, STAT_LIMITS.grip)}%"></i></div></div>
+        <div class="stat-bar"><label><span>SUSPENSION</span><span>${Math.round(stats.suspension * 100)}%</span></label><div class="bar"><i style="width:${pct(stats.suspension, STAT_LIMITS.suspension)}%"></i></div></div>
+        <div class="stat-bar"><label><span>FUEL</span><span>${Math.round(stats.fuel * 100)}%</span></label><div class="bar"><i style="width:${pct(stats.fuel, STAT_LIMITS.fuel)}%"></i></div></div>
+        <div class="stat-bar"><label><span>STABILITY</span><span>${Math.round(stats.stability * 100)}%</span></label><div class="bar"><i style="width:${pct(stats.stability, STAT_LIMITS.stability)}%"></i></div></div>
+        <div class="stat-drive">${stats.fourWD ? '● 4WD DRIVETRAIN' : '○ REAR-WHEEL DRIVE — buy 4WD in the list below'}</div>
       `;
       panel.appendChild(bars);
       UPGRADES.forEach((u) => {
@@ -401,6 +433,7 @@ export class UI {
       mkRow(label, small, t);
     };
     toggle('Camera Shake', 'Impact shake on landings and collisions.', 'shake');
+    s.assist = s.assist !== false;
     toggle('Touch Buttons', 'Show on-screen pedals while driving.', 'touch');
     toggle('Show FPS & Draw Calls', 'Performance read-out on the HUD.', 'fps');
     toggle('Performance Guard', 'Automatically lower graphics if the frame rate drops.', 'autoQuality');
@@ -417,14 +450,21 @@ export class UI {
     // camera
     const cseg = document.createElement('div');
     cseg.className = 'seg';
-    [['chase', 'Chase'], ['hood', 'Hood'], ['far', 'Cinematic']].forEach(([id, name]) => {
+    [['hill', 'Hill (side)'], ['chase', 'Chase'], ['hood', 'Hood'], ['far', 'Cinematic']].forEach(([id, name]) => {
       const b = document.createElement('button');
       b.textContent = name;
       b.className = s.camera === id ? 'active' : '';
       b.onclick = () => { s.camera = id; this.save.save(); this.game.audio.play('click'); this.renderSettings(); };
       cseg.appendChild(b);
     });
-    mkRow('Camera View', 'Default driving camera.', cseg);
+    mkRow('Camera View', 'Hill view frames the climb from the side, classic Hill-Climb style.', cseg);
+    toggle('Steering Assist', 'The car eases onto the winding road when you are not steering.', 'assist');
+    toggle('Post Processing', 'HDR bloom, anti-aliasing and filmic output. Turn off if the picture looks wrong.', 'post', () => {
+      if (this.game.runScene) this.game._setupPost();
+    });
+    toggle('Bloom & Light Glow', 'Sun and specular bloom (needs Post Processing on).', 'bloom', () => {
+      if (this.game.runScene) this.game._setupPost();
+    });
     // save management
     const row = document.createElement('div');
     row.className = 'row';
@@ -535,6 +575,32 @@ export class UI {
     list.appendChild(note);
   }
 
+  /** Build a row of 5 star glyphs; `count` of them lit. */
+  starRow(count, total = 5, cls = '') {
+    const wrap = document.createElement('div');
+    wrap.className = `stars ${cls}`.trim();
+    for (let i = 1; i <= total; i++) {
+      const img = document.createElement('img');
+      img.src = icon('star');
+      img.alt = '';
+      img.className = i <= count ? 'on' : 'off';
+      wrap.appendChild(img);
+    }
+    return wrap;
+  }
+
+  /** Brief star celebration in the HUD when a milestone is crossed. */
+  showStar(n) {
+    const el = $('hud-star-pop');
+    if (!el) return;
+    $('hud-star-pop-n').textContent = String(n);
+    el.classList.remove('pop');
+    void el.offsetWidth;
+    el.classList.add('pop');
+    clearTimeout(this._starPopTimer);
+    this._starPopTimer = setTimeout(() => el.classList.remove('pop'), 1600);
+  }
+
   /* -------------------------------------------------------------- HUD */
   updateHUD(run) {
     const d = this.game.save.data;
@@ -552,6 +618,27 @@ export class UI {
     const prog = Math.min(1, run.distance / run.targetDistance);
     $('hud-progress-fill').style.width = prog * 100 + '%';
     $('hud-progress-marker').style.left = prog * 100 + '%';
+    // star strip + milestone ticks on the progress bar
+    if (this._hudStage !== `${run.world}:${run.stage}`) {
+      this._hudStage = `${run.world}:${run.stage}`;
+      const strip = $('hud-stars');
+      strip.innerHTML = '';
+      strip.appendChild(this.starRow(0, 5, 'hud'));
+      const ticks = $('hud-progress-ticks');
+      ticks.innerHTML = '';
+      for (const mark of run.starMarks || []) {
+        const t = document.createElement('i');
+        t.style.left = `${Math.min(100, (mark / run.targetDistance) * 100)}%`;
+        ticks.appendChild(t);
+      }
+      this._hudStarsShown = 0;
+    }
+    if (this._hudStarsShown !== run.stars) {
+      this._hudStarsShown = run.stars;
+      const strip = $('hud-stars');
+      if (strip.firstChild) strip.innerHTML = '';
+      strip.appendChild(this.starRow(run.stars, 5, 'hud'));
+    }
     $('hud-air').classList.toggle('on', run.airborne && run.airTime > 0.25);
   }
 
@@ -567,7 +654,17 @@ export class UI {
   showResults(run) {
     const w = WORLDS.find((x) => x.id === run.world);
     $('results-title').textContent = run.won ? 'STAGE COMPLETE!' : run.crashed ? 'WRECKED!' : 'OUT OF FUEL';
+    const starWrap = $('result-stars');
+    starWrap.innerHTML = '';
+    starWrap.appendChild(this.starRow(run.stars || 0, 5, 'big'));
+    if (run.newStars > 0) {
+      const note = document.createElement('span');
+      note.className = 'result-stars-note';
+      note.textContent = `+${run.newStars} new · ${this.save.totalStars()} ★ total`;
+      starWrap.appendChild(note);
+    }
     const body = $('results-body');
+    body.innerHTML = '';
     const row = (label, value, cls = '') => {
       const el = document.createElement('div');
       el.className = 'result-row ' + cls;
@@ -588,7 +685,8 @@ export class UI {
     if (run.airBonus) row('Air bonus', `+${fmtInt(run.airBonus)}`);
     if (run.flips) row(`Flips x${run.flips}`, `+${fmtInt(run.flips * 150)}`);
     row('TOTAL EARNED', `+${fmtInt(run.totalEarned)}`, 'total');
-    $('btn-next-stage').style.display = run.won && run.stage < 6 ? '' : 'none';
+    $('btn-next-stage').style.display = run.nextStage && run.nextStage > run.stage ? '' : 'none';
+    $('btn-next-stage').textContent = run.nextStage && run.nextStage > run.stage ? `NEXT STAGE · ${run.nextStage}` : 'NEXT STAGE';
     this.show('results');
   }
 }

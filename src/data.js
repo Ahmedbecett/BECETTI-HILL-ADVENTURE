@@ -18,7 +18,7 @@ export const WORLDS = [
     ambient: 'birds', music: 'menu',
     vegetation: { trees: [0, 2, 4], grass: 1.0, bushes: 0.7, flowers: 0.8, rocks: 0.35, density: 0.9 },
     props: ['fence', 'barn', 'hay', 'flag'],
-    traction: { ground: 1.0, dirt: 0.94, grass: 0.9, rock: 0.86, sand: 0.9, snow: 0.62, mud: 0.7 , ice: 0.72 },
+    traction: { ground: 1.0, dirt: 0.94, grass: 0.9, rock: 0.86, sand: 0.9, snow: 0.62, mud: 0.7 , ice: 0.72 , road: 0.96 },
     fuelDrain: 1.0, coinDensity: 1.0, dust: [0.55, 0.48, 0.36],
   },
   {
@@ -34,7 +34,7 @@ export const WORLDS = [
     ambient: 'wind', music: 'desert',
     vegetation: { trees: [3], grass: 0.15, bushes: 0.25, flowers: 0.1, rocks: 0.8, density: 0.55 },
     props: ['cactus', 'barrel', 'flag'],
-    traction: { ground: 0.92, dirt: 0.9, grass: 0.9, rock: 0.88, sand: 0.78, snow: 0.6, mud: 0.7 , ice: 0.68 },
+    traction: { ground: 0.92, dirt: 0.9, grass: 0.9, rock: 0.88, sand: 0.78, snow: 0.6, mud: 0.7 , ice: 0.68 , road: 0.96 },
     fuelDrain: 1.15, coinDensity: 1.15, dust: [0.82, 0.7, 0.5],
   },
   {
@@ -50,7 +50,7 @@ export const WORLDS = [
     ambient: 'wind', music: 'snow',
     vegetation: { trees: [1], grass: 0.1, bushes: 0.2, flowers: 0.0, rocks: 0.75, density: 0.6 },
     props: ['flag', 'barrel'],
-    traction: { ground: 0.68, dirt: 0.72, grass: 0.7, rock: 0.62, sand: 0.6, snow: 0.5, mud: 0.55 , ice: 0.42 },
+    traction: { ground: 0.68, dirt: 0.72, grass: 0.7, rock: 0.62, sand: 0.6, snow: 0.5, mud: 0.55 , ice: 0.42 , road: 0.96 },
     fuelDrain: 1.35, coinDensity: 1.3, dust: [0.95, 0.96, 1.0],
   },
   {
@@ -66,7 +66,7 @@ export const WORLDS = [
     ambient: 'forest', music: 'forest',
     vegetation: { trees: [1, 0, 4], grass: 1.2, bushes: 1.2, flowers: 0.6, rocks: 0.5, density: 1.4 },
     props: ['fence', 'flag'],
-    traction: { ground: 0.95, dirt: 0.88, grass: 0.86, rock: 0.84, sand: 0.88, snow: 0.6, mud: 0.66 , ice: 0.6 },
+    traction: { ground: 0.95, dirt: 0.88, grass: 0.86, rock: 0.84, sand: 0.88, snow: 0.6, mud: 0.66 , ice: 0.6 , road: 0.96 },
     fuelDrain: 1.1, coinDensity: 1.1, dust: [0.42, 0.38, 0.3],
   },
   {
@@ -82,7 +82,7 @@ export const WORLDS = [
     ambient: 'volcano', music: 'volcano',
     vegetation: { trees: [5], grass: 0.06, bushes: 0.12, flowers: 0.02, rocks: 1.1, density: 0.5 },
     props: ['barrel', 'flag'],
-    traction: { ground: 0.9, dirt: 0.86, grass: 0.8, rock: 0.94, sand: 0.82, snow: 0.6, mud: 0.7 , ice: 0.55 },
+    traction: { ground: 0.9, dirt: 0.86, grass: 0.8, rock: 0.94, sand: 0.82, snow: 0.6, mud: 0.7 , ice: 0.55 , road: 0.96 },
     fuelDrain: 1.45, coinDensity: 1.4, dust: [0.3, 0.26, 0.24],
   },
   {
@@ -98,18 +98,53 @@ export const WORLDS = [
     ambient: 'birds', music: 'country',
     vegetation: { trees: [0, 2, 4], grass: 1.1, bushes: 0.8, flowers: 0.9, rocks: 0.3, density: 0.85 },
     props: ['barn', 'hay', 'fence', 'windmill', 'tractor', 'flag'],
-    traction: { ground: 1.0, dirt: 0.96, grass: 0.94, rock: 0.86, sand: 0.9, snow: 0.62, mud: 0.72 , ice: 0.66 },
+    traction: { ground: 1.0, dirt: 0.96, grass: 0.94, rock: 0.86, sand: 0.9, snow: 0.62, mud: 0.72 , ice: 0.66, road: 0.97 },
     fuelDrain: 0.95, coinDensity: 1.05, dust: [0.6, 0.54, 0.4],
+  },
+  {
+    id: 'rock', name: 'Rock Stage', tagline: 'Boulder fields, scree slopes and canyon steps',
+    desc: 'Hard-packed gravel track over broken rock, ledges and exposed stone slabs.',
+    palette: {
+      base: [128, 120, 106], patch: [152, 142, 124], rock: [108, 102, 95], dirt: [124, 104, 80],
+      roughMin: 0.68, roughMax: 0.98,
+    },
+    terrain: { amp: 11, freq: 0.013, ridge: 0.62, rough: 0.9, flat: 52, width: 56, maxSlope: 0.56 },
+    sky: { top: [88, 124, 176], bottom: [216, 208, 190], sun: [1.0, 0.93, 0.8], sunPos: [0.62, 0.5, 0.3], fog: [0.013, 202, 197, 186], clouds: 0.32 },
+    weather: { type: 'clear', intensity: 0.08 },
+    ambient: 'wind', music: 'rock',
+    vegetation: { trees: [5, 4], grass: 0.34, bushes: 0.4, flowers: 0.12, rocks: 1.0, density: 0.8 },
+    props: ['barrel', 'flag', 'fence'],
+    traction: { ground: 1.0, dirt: 0.9, grass: 0.86, rock: 0.78, sand: 0.86, snow: 0.6, mud: 0.68, ice: 0.62, road: 0.95 },
+    fuelDrain: 1.08, coinDensity: 1.15, dust: [0.62, 0.56, 0.46],
+  },
+  {
+    id: 'plateau', name: 'High Plateaus', tagline: 'Steppe mesas, long climbs and table-top jumps',
+    desc: 'Wide ochre terraces stacked by erosion — long fast climbs, hard crests and flat-topped plateaus.',
+    palette: {
+      base: [162, 134, 88], patch: [188, 160, 106], rock: [144, 122, 96], dirt: [152, 122, 82],
+      roughMin: 0.6, roughMax: 0.94,
+    },
+    terrain: { amp: 9.5, freq: 0.0085, ridge: 0.4, rough: 0.55, flat: 68, width: 66, maxSlope: 0.38 },
+    sky: { top: [58, 122, 198], bottom: [228, 224, 208], sun: [1.0, 0.97, 0.9], sunPos: [0.4, 0.62, 0.42], fog: [0.009, 216, 214, 200], clouds: 0.5 },
+    weather: { type: 'clear', intensity: 0.05 },
+    ambient: 'wind', music: 'plateau',
+    vegetation: { trees: [4, 5, 2], grass: 0.85, bushes: 0.6, flowers: 0.35, rocks: 0.55, density: 0.75 },
+    props: ['fence', 'windmill', 'flag', 'barrel'],
+    traction: { ground: 1.0, dirt: 0.94, grass: 0.9, rock: 0.84, sand: 0.88, snow: 0.6, mud: 0.7, ice: 0.64, road: 0.96 },
+    fuelDrain: 1.0, coinDensity: 1.0, dust: [0.66, 0.56, 0.4],
   },
 ];
 
 export const UPGRADES = [
-  { id: 'engine', name: 'Engine', icon: 'gear', max: 5, costs: [800, 1800, 3600, 7000, 12000], desc: 'More horsepower and torque for faster acceleration and top speed.', stat: 'Power', per: 0.13 },
-  { id: 'tires', name: 'Tires', icon: 'cart', max: 5, costs: [700, 1600, 3200, 6200, 10500], desc: 'Stickier compound and deeper tread for grip on dirt, snow and mud.', stat: 'Grip', per: 0.07 },
+  { id: 'engine', name: 'Engine', icon: 'gear', max: 5, costs: [800, 1800, 3600, 7000, 12000], desc: 'More horsepower and torque for faster acceleration and a higher top speed.', stat: 'Power', per: 0.14 },
+  { id: 'turbo', name: 'Turbo Kit', icon: 'star', max: 5, costs: [1400, 3200, 6400, 11000, 18000], desc: 'Forced induction that adds a hard mid-range shove — the biggest straight-line gain money can buy.', stat: 'Boost', per: 0.11 },
+  { id: 'fourWD', name: '4WD Drivetrain', icon: 'cart', max: 3, costs: [1600, 5200, 13000], desc: 'Drive the front axle too, so both ends pull on steep climbs, mud and snow.', stat: 'Drive', per: 0.12 },
+  { id: 'tires', name: 'Tires', icon: 'cart', max: 5, costs: [700, 1600, 3200, 6200, 10500], desc: 'Stickier compound and deeper tread for grip on dirt, rock, snow and mud.', stat: 'Grip', per: 0.07 },
   { id: 'suspension', name: 'Suspension', icon: 'gear', max: 5, costs: [750, 1700, 3400, 6600, 11200], desc: 'Longer travel and stiffer damping to absorb jumps and landings.', stat: 'Travel', per: 0.09 },
   { id: 'fuelTank', name: 'Fuel Tank', icon: 'fuel', max: 5, costs: [600, 1400, 2900, 5600, 9800], desc: 'Bigger tank so you can drive further before running dry.', stat: 'Capacity', per: 0.16 },
-  { id: 'stability', name: 'Stability', icon: 'star', max: 5, costs: [650, 1500, 3100, 6000, 10200], desc: 'Lower center of gravity and wider track to resist rollovers.', stat: 'Stability', per: 0.08 },
+  { id: 'stability', name: 'Stability', icon: 'flag', max: 5, costs: [650, 1500, 3100, 6000, 10200], desc: 'Lower centre of gravity and wider track to resist rollovers.', stat: 'Stability', per: 0.08 },
 ];
+
 
 export const PAINTS = [
   { id: 'crimson', name: 'Crimson', hex: '#c8202c', price: 0 },
@@ -131,24 +166,77 @@ export const RIMS = [
   { id: 'forged', name: 'Forged', price: 2600 },
 ];
 
+/** Stars are awarded at these fractions of a stage distance (5 stars per stage). */
+export const STAR_FRACTIONS = [0.22, 0.42, 0.62, 0.82, 1.0];
+export const MAX_STARS = STAR_FRACTIONS.length;
+export const MAX_STAGE = 5;
+
+/**
+ * Named stages per world. Hill Climb Racing-style: each stage is one continuous
+ * winding road with a fixed length; five stars are awarded by distance reached.
+ * `wind` drives the road meander, `ramps` the density of jumps/whoops on the
+ * graded track, `hilliness` the steepness of the climb.
+ */
+export const STAGE_NAMES = {
+  greenhills: ['Meadow Loop', 'Rolling Ramps', 'Oak Ridge Road', 'Sheep-Back Climb', 'Summit Lane'],
+  desert: ['Dune Starter', 'Sand Wash', 'Canyon Steps', 'Mirage Ridge', 'Heat Haze Peak'],
+  snow: ['Frost Start', 'Powder Pass', 'Ice Shelf', 'Whiteout Ridge', 'Glacier Crown'],
+  forest: ['Pine Trail', 'Root & Mud', 'Deer Crossing', 'Mist Ridge', 'Old-Growth Top'],
+  volcano: ['Ash Plain', 'Obsidian Steps', 'Lava Terrace', 'Cinder Cone', 'Crater Rim'],
+  countryside: ['Farm Track', 'Hayfield Run', 'Windmill Pass', 'Barn-Yard Climb', 'High Pastures'],
+  rock: ['Boulder Line', 'Scree Slope', 'Rock Garden', 'Canyon Flyer', 'Stone Crown'],
+  plateau: ['Steppe Start', 'Terrace Climb', 'Mesa Road', 'Table-Top Run', 'Long View'],
+};
+
+const STAGE_BLURB = [
+  'Warm-up road — learn the pedals and the crest speeds.',
+  'Rolling whoops and a long winding section.',
+  'Technical climb: tight bends, off-camber edges.',
+  'Steep, fast and unforgiving — big air off the crests.',
+  'Summit attempt — the full climb with every trick in it.',
+];
+
+/** Difficulty scalar per world (distance + payout, not physics). */
+const WORLD_BASE = { greenhills: 1, countryside: 1.05, desert: 1.15, rock: 1.2, forest: 1.2, plateau: 1.28, snow: 1.35, volcano: 1.45 };
+
 export function stageList(worldId) {
-  const world = WORLDS.find((w) => w.id === worldId);
-  const base = { greenhills: 1, desert: 1.15, snow: 1.35, forest: 1.2, volcano: 1.45, countryside: 1.05 }[worldId] || 1;
+  const base = WORLD_BASE[worldId] || 1;
+  const names = STAGE_NAMES[worldId] || ['Stage 1', 'Stage 2', 'Stage 3', 'Stage 4', 'Stage 5'];
   const stages = [];
-  for (let i = 1; i <= 6; i++) {
+  for (let i = 1; i <= MAX_STAGE; i++) {
+    const t = (i - 1) / (MAX_STAGE - 1);
     stages.push({
       index: i,
-      name: `Stage ${i}`,
-      distance: Math.round((260 + i * 170) * base),
-      reward: Math.round((400 + i * 260) * base),
-      fuelBonus: 0,
-      hilliness: Math.min(1, 0.25 + i * 0.14),
-      coinBonus: 1 + i * 0.08,
-      description: i === 1 ? 'Warm-up run' : i < 4 ? 'Technical climb' : i < 6 ? 'Extreme ascent' : 'Summit attempt',
+      world: worldId,
+      name: names[i - 1] || `Stage ${i}`,
+      distance: Math.round((255 + i * 140) * base),
+      reward: Math.round((420 + i * 260) * base),
+      hilliness: Math.min(0.85, 0.28 + t * 0.55),
+      // road shape: winding single-track that gets twistier each stage
+      wind: { amp: 3.2 + t * 6.4, freq: 0.0048 + t * 0.0026, wobble: 0.3 + t * 0.4 },
+      ramps: 0.4 + t * 1.15,
+      fuelCans: 4 + i,
+      coinDensity: 1 + i * 0.1,
+      stars: STAR_FRACTIONS.map((f) => Math.round((255 + i * 140) * base * f)),
+      description: STAGE_BLURB[i - 1],
     });
   }
   return stages;
 }
+
+/** 0..5 stars for a distance reached on a stage. */
+export function starsForDistance(distance, stage) {
+  let stars = 0;
+  for (const f of STAR_FRACTIONS) if (distance >= stage.distance * f - 0.5) stars++;
+  return stars;
+}
+
+/** Distance needed for a given star count on a stage. */
+export function distanceForStars(stage, stars) {
+  const f = STAR_FRACTIONS[Math.max(0, Math.min(MAX_STARS - 1, stars - 1))];
+  return Math.round(stage.distance * f);
+}
+
 
 export const ACHIEVEMENTS = [
   { id: 'first_run', name: 'First Tracks', desc: 'Finish your first run.', reward: 250, icon: 'flag' },
@@ -162,7 +250,12 @@ export const ACHIEVEMENTS = [
   { id: 'upgrade_max', name: 'Fully Tuned', desc: 'Max any upgrade to level 5.', reward: 1500, icon: 'gear' },
   { id: 'daily_3', name: 'Daily Devotee', desc: 'Complete 3 daily challenges.', reward: 1000, icon: 'crown' },
   { id: 'garage_full', name: 'Full Garage', desc: 'Own 3 vehicles.', reward: 2000, icon: 'cart' },
-  { id: 'survivor', name: 'Summit Survivor', desc: 'Reach Stage 6 in any world.', reward: 3000, icon: 'trophy' },
+  { id: 'survivor', name: 'Summit Survivor', desc: 'Finish Stage 5 in any world.', reward: 3000, icon: 'trophy' },
+  { id: 'stars_25', name: 'Star Collector', desc: 'Earn 25 stars in total.', reward: 1200, icon: 'star' },
+  { id: 'stars_60', name: 'Night Sky', desc: 'Earn 60 stars in total.', reward: 3000, icon: 'star' },
+  { id: 'rock_five', name: 'Rock Legend', desc: 'Take all 5 stars on the Rock Stage finale.', reward: 2500, icon: 'trophy' },
+  { id: 'plateau_five', name: 'Plateau Master', desc: 'Take all 5 stars on the High Plateaus finale.', reward: 2500, icon: 'trophy' },
+  { id: 'full_garage', name: 'Complete Fleet', desc: 'Own every vehicle in the game.', reward: 5000, icon: 'cart' },
 ];
 
 /** Deterministic daily challenges from the calendar date. */
@@ -217,7 +310,7 @@ export const DEFAULT_SAVE = {
   dailies: {},
   achievements: {},
   stats: {},
-  settings: { quality: 'high', music: 0.7, sfx: 0.85, engine: 0.9, shake: true, touch: true, fps: false, autoQuality: true, units: 'kmh', camera: 'chase' },
+  settings: { quality: 'high', music: 0.7, sfx: 0.85, engine: 0.9, shake: true, touch: true, fps: false, autoQuality: true, units: 'kmh', camera: 'hill', post: true, bloom: true },
   seenIntro: false,
 };
 
@@ -225,13 +318,22 @@ export function carStats(carId, upgrades) {
   const car = CARS.find((c) => c.id === carId) || CARS[0];
   const up = (id) => (upgrades?.[id] || 0);
   const per = (id) => UPGRADES.find((u) => u.id === id).per;
+  const engine = 1 + per('engine') * up('engine');
+  const turbo = 1 + per('turbo') * up('turbo');
   return {
-    power: car.power * (1 + per('engine') * up('engine')),
-    grip: car.grip * (1 + per('tires') * up('tires')),
-    suspension: car.suspension * (1 + UPGRADES.find((u) => u.id === 'suspension').per * up('suspension')),
-    fuel: car.fuel * (1 + UPGRADES.find((u) => u.id === 'fuelTank').per * up('fuelTank')),
-    stability: car.stability * (1 + UPGRADES.find((u) => u.id === 'stability').per * up('stability')),
+    // engine and turbo stack: this is where coins buy real speed
+    power: car.power * engine * turbo,
+    grip: car.grip * (1 + per('tires') * up('tires') + per('fourWD') * up('fourWD') * 0.5),
+    suspension: car.suspension * (1 + per('suspension') * up('suspension')),
+    fuel: car.fuel * (1 + per('fuelTank') * up('fuelTank')),
+    stability: car.stability * (1 + per('stability') * up('stability')),
+    fourWD: up('fourWD') > 0,
+    fourWDLevel: up('fourWD'),
+    turboLevel: up('turbo'),
     mass: car.mass,
     body: car.body,
   };
 }
+
+/** 0..1 fill for the garage stat bars. */
+export const STAT_LIMITS = { power: 3600, grip: 1.9, suspension: 2.6, fuel: 2.4, stability: 2.2 };

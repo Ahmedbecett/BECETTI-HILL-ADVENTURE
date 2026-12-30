@@ -1,6 +1,6 @@
 /** BECETTI save system — localStorage with schema migration + cloud-safe export. */
 import { deepClone } from './util.js';
-import { DEFAULT_SAVE as DS, ACHIEVEMENTS } from './data.js';
+import { DEFAULT_SAVE as DS, ACHIEVEMENTS, WORLDS, CARS, stageList, starsForDistance, MAX_STAGE } from './data.js';
 
 const KEY = 'becetti_hill_adventure_save_v1';
 
@@ -21,10 +21,23 @@ export class SaveSystem {
       }
     } catch (e) { /* corrupted save -> fresh */ }
     // ensure upgrade keys exist
-    for (const id of ['engine', 'tires', 'suspension', 'fuelTank', 'stability']) {
+    for (const id of ['engine', 'turbo', 'fourWD', 'tires', 'suspension', 'fuelTank', 'stability']) {
       if (typeof data.upgrades[id] !== 'number') data.upgrades[id] = 0;
     }
+    for (const w of WORLDS) this._progress(w.id, data);
     return data;
+  }
+
+  _progress(worldId, store = this.data) {
+    const p = store.progress[worldId] || (store.progress[worldId] = {});
+    p.best = p.best || 0;
+    p.runs = p.runs || 0;
+    p.coins = p.coins || 0;
+    p.stage = Math.min(MAX_STAGE, Math.max(1, p.stage || 1));
+    if (!p.stars || typeof p.stars !== 'object') p.stars = {};
+    for (let i = 1; i <= MAX_STAGE; i++) p.stars[i] = Math.max(0, Math.min(5, p.stars[i] || 0));
+    if (!p.bestCoins) p.bestCoins = 0;
+    return p;
   }
 
   migrate(parsed) {
@@ -69,23 +82,30 @@ export class SaveSystem {
 
   recordRun({ world, distance, coins, timeMs, topSpeed, airTime, flips, fuelLeft, stage, won }) {
     const d = this.data;
+    const stageDef = stageList(world).find((s) => s.index === stage) || stageList(world)[0];
+    const stars = starsForDistance(distance, stageDef);
     d.totalRuns++;
     d.totalDistance += distance;
     d.totalAirTime += airTime;
     d.bestSpeed = Math.max(d.bestSpeed, topSpeed);
     d.bestFlips = Math.max(d.bestFlips, flips);
     d.bestDistance = Math.max(d.bestDistance || 0, distance);
-    const wp = d.progress[world] || { best: 0, stage: 1, runs: 0, coins: 0 };
+    const wp = this._progress(world);
     wp.runs++;
     wp.coins += coins;
     if (distance > wp.best) wp.best = Math.round(distance);
-    if (won && stage >= wp.stage) wp.stage = Math.min(6, stage + 1);
+    wp.bestCoins = Math.max(wp.bestCoins || 0, coins);
+    if (stars > (wp.stars[stage] || 0)) wp.stars[stage] = stars;
+    // next stage unlocks from the very first star, like Hill Climb Racing
+    if (stars >= 1 && stage >= wp.stage && wp.stage < MAX_STAGE) wp.stage = stage + 1;
     d.progress[world] = wp;
     d.totalCoins += coins;
     const st = d.stats;
     st[`${world}_runs`] = (st[`${world}_runs`] || 0) + 1;
     st[`${world}_best`] = Math.max(st[`${world}_best`] || 0, Math.round(distance));
     st[`${world}_wins`] = (st[`${world}_wins`] || 0) + (won ? 1 : 0);
+    st[`${world}_stars_${stage}`] = Math.max(st[`${world}_stars_${stage}`] || 0, stars);
+    d.lastStars = stars;
     d.coins += coins;
     this.checkAchievements();
     this.saveSoon();
@@ -113,9 +133,47 @@ export class SaveSystem {
     return true;
   }
 
+  /** total stars across every world/stage */
+  totalStars() {
+    let n = 0;
+    for (const w of WORLDS) n += this.stars(w.id);
+    return n;
+  }
+
+  /** stars earned in one world */
+  stars(worldId) {
+    const p = this.data.progress[worldId];
+    if (!p || !p.stars) return 0;
+    return Object.values(p.stars).reduce((a, b) => a + (b || 0), 0);
+  }
+
+  /** stars for one stage */
+  stageStars(worldId, stage) {
+    return this.data.progress[worldId]?.stars?.[stage] || 0;
+  }
+
+  /** stage N is playable when the previous one has at least one star */
+  stageUnlocked(worldId, stage) {
+    if (stage <= 1) return true;
+    if (stage <= (this.data.progress[worldId]?.stage || 1)) return true;
+    return this.stageStars(worldId, stage - 1) >= 1;
+  }
+
+  worldUnlocked(worldId) {
+    const i = WORLDS.findIndex((w) => w.id === worldId);
+    if (i <= 0) return true;
+    const prev = WORLDS[i - 1];
+    return this.stageStars(prev.id, MAX_STAGE) >= 1 || this.stars(prev.id) >= MAX_STAGE;
+  }
+
   checkAchievements() {
     const d = this.data;
     const has = (id) => !!d.achievements[id];
+    const stars = this.totalStars();
+    if (stars >= 25) this.unlock('stars_25');
+    if (stars >= 60) this.unlock('stars_60');
+    if (this.stageStars('rock', MAX_STAGE) >= 5) this.unlock('rock_five');
+    if (this.stageStars('plateau', MAX_STAGE) >= 5) this.unlock('plateau_five');
     if (d.totalRuns >= 1 && !has('first_run')) this.unlock('first_run');
     if (d.totalCoins >= 100) this.unlock('coin_100');
     if (d.totalCoins >= 1000) this.unlock('coin_1000');
@@ -124,11 +182,12 @@ export class SaveSystem {
     if (d.totalAirTime >= 3) this.unlock('air_3');
     if (d.bestFlips >= 1) this.unlock('flip');
     if (d.cars.owned.length >= 3) this.unlock('garage_full');
+    if (d.cars.owned.length >= CARS.length) this.unlock('full_garage');
     const worldsDone = Object.values(d.progress).filter((p) => p.runs > 0).length;
     if (worldsDone >= 6) this.unlock('all_worlds');
     const maxed = Object.entries(d.upgrades).some(([k, v]) => v >= 5);
     if (maxed) this.unlock('upgrade_max');
-    if (Object.values(d.progress).some((p) => p.stage >= 6)) this.unlock('survivor');
+    if (Object.values(d.progress).some((p) => (p.stars?.[MAX_STAGE] || 0) >= 1)) this.unlock('survivor');
   }
 
   bestFor(world) {
@@ -136,7 +195,7 @@ export class SaveSystem {
   }
 
   stageFor(world) {
-    return this.data.progress[world]?.stage || 1;
+    return Math.min(MAX_STAGE, this.data.progress[world]?.stage || 1);
   }
 
   reset() {

@@ -13,7 +13,8 @@
     "icons": "node tools/make-icon.mjs",
     "preview-assets": "node tools/render-preview.mjs",
     "check:modules": "node tools/module-check.mjs",
-    "check": "node tools/module-check.mjs && node tools/smoke-test.mjs"
+    "check": "node tools/module-check.mjs && node tools/smoke-test.mjs",
+    "stage-maps": "node tools/render-stage-map.mjs"
   },
   "dependencies": {
     "three": "^0.171.0"
