@@ -389,7 +389,7 @@ export class VehicleView {
       const wheelGLB = await wheelLoader(this.def.id);
       const b = this.def.body;
       // outer tyre faces sit flush with the body sides
-      const lat = Math.max(b.track / 2, b.width / 2 - b.wheelW * 0.55);
+      const lat = Math.max(b.track / 2, b.width / 2 - b.wheelW * 0.75);
       const positions = [
         [b.length * 0.31, -b.ride, lat], [b.length * 0.31, -b.ride, -lat],
         [-b.length * 0.31, -b.ride, lat], [-b.length * 0.31, -b.ride, -lat],

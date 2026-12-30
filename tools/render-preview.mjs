@@ -181,7 +181,7 @@ async function main() {
   const W = 1000, H = 700;
 
   /* ---- 1. hero car (body + 4 wheels, exactly as VehicleView assembles them) */
-  const carIds = ['falcon', 'rhino', 'titan'];
+  const carIds = ['falcon', 'stallion', 'rhino', 'viper', 'titan'];
   for (const id of carIds) {
     const bodyGltf = await loadGLB(`Assets/Vehicles/${id}_body.glb`);
     const wheelGltf = await loadGLB(`Assets/Vehicles/${id}_wheel.glb`);
@@ -215,8 +215,8 @@ async function main() {
     const floorTris = collect(froot);
     const png = render({
       tris: [...floorTris, ...baseTris], width: W, height: H,
-      eye: new THREE.Vector3(8.4, 2.2, 9.2),
-      target: new THREE.Vector3(0, b.ride * 0.5 + 0.25, 0), fov: 18, lights, bg,
+      eye: new THREE.Vector3(b.length * 2.1, b.wheelR + b.height * 1.5, -b.length * 2.25),
+      target: new THREE.Vector3(0, b.wheelR + b.height * 0.5, 0), fov: 17, lights, bg,
     });
     writeFileSync(`previews/car_${id}.png`, png);
     console.log(`car_${id}.png  ${baseTris.length} triangles`);

@@ -11,35 +11,40 @@ export const VEHICLES = [
     id: 'falcon', name: 'BECETTI Falcon', class: 'Rally Hatch', price: 0,
     paint: '#c8202c', paint2: '#8f1220', glass: '#9fd4e8',
     power: 920, grip: 1.0, suspension: 1.0, stability: 1.0, fuel: 1.0, mass: 1.0,
-    body: { length: 3.7, width: 1.78, height: 0.62, cabin: 0.5, ride: 0.30, wheelR: 0.33, wheelW: 0.24, track: 1.46 },
+    body: { length: 3.7, width: 1.78, height: 0.95, cabin: 0.46, ride: 0.30, wheelR: 0.33, wheelW: 0.24, track: 1.46,
+      cowl: 0.20, roofFront: 0.09, roofRear: -0.26, cabRear: -0.42, tail: 0.94, noseTop: 0.62 },
     desc: 'Balanced starter rally hatch. Forgiving and light.',
   },
   {
     id: 'stallion', name: 'BECETTI Stallion', class: 'Pickup Truck', price: 9000,
     paint: '#1d5fa8', paint2: '#123c6e', glass: '#b6e0f0',
     power: 1250, grip: 1.05, suspension: 1.1, stability: 1.15, fuel: 1.2, mass: 1.15,
-    body: { length: 4.4, width: 1.95, height: 0.78, cabin: 0.62, ride: 0.38, wheelR: 0.40, wheelW: 0.30, track: 1.62, bed: true },
+    body: { length: 4.4, width: 1.95, height: 1.05, cabin: 0.58, ride: 0.38, wheelR: 0.40, wheelW: 0.30, track: 1.62, bed: true,
+      cowl: 0.14, roofFront: 0.03, roofRear: -0.17, cabRear: -0.3, tail: 0.86, noseTop: 0.74 },
     desc: 'Heavy pickup with a long wheelbase and big torque.',
   },
   {
     id: 'rhino', name: 'BECETTI Rhino', class: 'Off-Road SUV', price: 22000,
     paint: '#e07b1c', paint2: '#9c4f0c', glass: '#a8dcec',
     power: 1500, grip: 1.15, suspension: 1.3, stability: 1.3, fuel: 1.3, mass: 1.3,
-    body: { length: 4.3, width: 2.0, height: 0.9, cabin: 0.72, ride: 0.44, wheelR: 0.44, wheelW: 0.32, track: 1.66, roofRack: true },
+    body: { length: 4.3, width: 2.0, height: 1.14, cabin: 0.62, ride: 0.44, wheelR: 0.44, wheelW: 0.32, track: 1.66, roofRack: true,
+      cowl: 0.16, roofFront: 0.05, roofRear: -0.30, cabRear: -0.43, tail: 0.93, noseTop: 0.78 },
     desc: 'Long-travel suspension SUV built for mountain climbs.',
   },
   {
     id: 'viper', name: 'BECETTI Viper', class: 'Dune Buggy', price: 38000,
     paint: '#2fa84f', paint2: '#15632c', glass: '#c8f0f8',
     power: 1900, grip: 1.05, suspension: 1.5, stability: 0.9, fuel: 1.0, mass: 0.85,
-    body: { length: 3.4, width: 1.85, height: 0.5, cabin: 0.42, ride: 0.42, wheelR: 0.40, wheelW: 0.34, track: 1.6, cage: true },
+    body: { length: 3.4, width: 1.85, height: 0.98, cabin: 0.44, ride: 0.42, wheelR: 0.40, wheelW: 0.34, track: 1.6, cage: true,
+      cowl: 0.10, roofFront: -0.01, roofRear: -0.2, cabRear: -0.33, tail: 0.88, noseTop: 0.66 },
     desc: 'Featherweight buggy with huge suspension travel and air time.',
   },
   {
     id: 'titan', name: 'BECETTI Titan', class: 'Monster Truck', price: 65000,
     paint: '#6a2fb0', paint2: '#3c1668', glass: '#d0b8f0',
     power: 2500, grip: 1.25, suspension: 1.7, stability: 1.2, fuel: 1.5, mass: 1.6,
-    body: { length: 4.6, width: 2.2, height: 1.0, cabin: 0.7, ride: 0.62, wheelR: 0.62, wheelW: 0.44, track: 1.9, monster: true },
+    body: { length: 4.6, width: 2.2, height: 1.55, cabin: 0.56, ride: 0.62, wheelR: 0.62, wheelW: 0.44, track: 1.9, monster: true,
+      cowl: 0.12, roofFront: 0.0, roofRear: -0.2, cabRear: -0.34, tail: 0.9, noseTop: 0.72 },
     desc: 'Monster truck with colossal tires and brutal power.',
   },
 ];
@@ -78,36 +83,39 @@ function roundedRect(w, h, r) {
 
 /**
  * Side-view silhouette of the lower car body, drawn in profile space where
- * +x is toward the nose and +y is up, with cut-outs for both wheel arches.
+ * +x is toward the nose and +y is up (wheel-centre frame), with cut-outs for
+ * both wheel arches. Heights are referenced to the ground so the bonnet, the
+ * belt line and the tail read as three distinct levels per vehicle class.
  */
-function bodyProfile(b, opts) {
+function bodyProfile(b, opts = {}) {
   const L = b.length;
-  const yBot = -b.ride + b.wheelR * 0.14;      // rocker line, above the axle
-  const yBelt = -b.ride + b.height;            // shoulder / belt line
+  const yG = -b.wheelR;                        // ground plane
+  const yBot = -b.ride + b.wheelR * 0.14;      // rocker / sill line
+  const yBelt = yG + b.height;                 // shoulder line the doors end at
+  const hood = yBot + (yBelt - yBot) * (opts.hood ?? 0.84);
+  const tailTop = yBot + (yBelt - yBot) * (opts.tail ?? 0.92);
+  const cowl = L * (opts.cowl ?? 0.18);
   const rA = b.wheelR * 1.18;                  // arch radius
   const archFront = L * 0.31, archRear = -L * 0.31;
   const nose = L * 0.5, tail = -L * 0.5;
   const s = new THREE.Shape();
-  s.moveTo(tail, yBelt * (opts.suv ? 0.86 : 0.78));
+  s.moveTo(tail, tailTop);
   s.lineTo(tail, yBot);
   // bottom edge rear -> front, arching over each wheel
   s.lineTo(archRear - rA, yBot);
-  s.absarc(archRear, yBot, rA, Math.PI * 1.0, 0.0, true);
+  s.absarc(archRear, yBot, rA, Math.PI, 0, true);
   s.lineTo(archFront - rA, yBot);
-  s.absarc(archFront, yBot, rA, Math.PI * 1.0, 0.0, true);
+  s.absarc(archFront, yBot, rA, Math.PI, 0, true);
   s.lineTo(nose, yBot);
-  // front bumper / nose
-  s.lineTo(nose, yBelt * 0.52);
-  s.quadraticCurveTo(nose + 0.04, yBelt * 0.72, nose - 0.02, yBelt * (opts.suv ? 0.9 : 0.78));
-  // hood rising to the cowl
-  s.lineTo(L * (opts.suv ? 0.16 : 0.13), yBelt);
-  s.lineTo(tail * (opts.suv ? -0.86 : -0.72), yBelt * 1.02);
-  if (opts.pickup) {
-    s.lineTo(tail * 0.98, yBelt * 0.86);
-    s.lineTo(tail, yBelt * 0.84);
-  } else {
-    s.quadraticCurveTo(tail * 0.9, yBelt * 1.0, tail, yBelt * (opts.suv ? 0.9 : 0.82));
-  }
+  // short bumper face, rounded nose corner, then a bonnet that rises to the cowl
+  const noseTop = yBot + (hood - yBot) * (opts.noseTop ?? 0.68);
+  const rake = opts.pickup ? 0.12 : 0.16;               // front face leans back
+  s.lineTo(nose - 0.02, yBot + (noseTop - yBot) * 0.2);
+  s.quadraticCurveTo(nose - 0.05, noseTop - 0.04, nose - rake, noseTop);
+  s.lineTo(cowl + 0.05, hood - 0.005);                             // bonnet
+  s.lineTo(cowl, yBelt - (opts.pickup ? 0.0 : 0.005));             // cowl step up to the belt
+  s.lineTo(tail * 0.94, yBelt);                              // belt line along the top
+  s.lineTo(tail, tailTop);
   s.closePath();
   return s;
 }
@@ -115,14 +123,19 @@ function bodyProfile(b, opts) {
 /** Greenhouse (glasshouse) silhouette sitting on the belt line. */
 function cabinProfile(b) {
   const L = b.length, cab = b.cabin;
-  const y0 = -b.ride + b.height * 0.99;
-  const yTop = y0 + cab * 0.92;
+  const y0 = -b.wheelR + b.height * 0.97;    // A-pillar foot, at the belt
+  const yTop = y0 + cab;                     // roof underside
+  const cowl = L * (b.cowl ?? 0.18);
+  const roofF = L * (b.roofFront ?? 0.24);
+  const roofR = L * (b.roofRear ?? -0.22);
+  const rear = L * (b.cabRear ?? -0.38);
   const s = new THREE.Shape();
-  s.moveTo(-L * 0.02, y0);                       // base of the A-pillar
-  s.quadraticCurveTo(L * 0.12, y0 + cab * 0.5, L * 0.06, yTop);   // windshield rake
-  s.lineTo(-L * 0.17, yTop);                                     // roof
-  s.quadraticCurveTo(-L * 0.29, yTop - cab * 0.12, -L * 0.31, y0); // rear glass
+  s.moveTo(cowl, y0);
+  s.quadraticCurveTo(cowl + (roofF - cowl) * 0.45, y0 + cab * 0.5, roofF, yTop);  // windshield rake
+  s.lineTo(roofR, yTop);                                                          // roof
+  s.quadraticCurveTo(roofR + (rear - roofR) * 0.42, yTop - cab * 0.14, rear, y0); // rear glass
   s.closePath();
+  s.userData = { y0, yTop, cowl, roofF, roofR, rear };
   return s;
 }
 
@@ -145,92 +158,101 @@ export function buildVehicleBody(variantIndex, paintOverride) {
   const L = b.length, W = b.width, H = b.height, cab = b.cabin;
   const halfW = W / 2;
   const yAxle = -b.ride;                       // wheel centre line
+  const yG = -b.wheelR;                        // ground plane in the same frame
+  const yBelt = yG + H;                        // belt / shoulder line
   const isSuv = !!b.roofRack, isTruck = !!b.bed, isBuggy = !!b.cage, isMonster = !!b.monster;
   const openTop = isBuggy;
 
+  function yBotSill() { return -b.ride + b.wheelR * 0.14; }
+
   /* ------------------------------------------------ main body shell */
-  const profile = bodyProfile(b, { suv: isSuv || isMonster, pickup: isTruck });
+  const profile = bodyProfile(b, { pickup: isTruck, tail: b.tail ?? 0.92, cowl: b.cowl, noseTop: b.noseTop });
   m.extrude(profile, W * 0.94, M.paint, [0, 0, 0], [0, -Math.PI / 2, 0], 0.055);
   // rockers / lower cladding
-  m.box([halfW * 0.9, yAxle + b.wheelR * 0.42, 0], [0.09, 0.1, L * 0.44], M.plastic);
-  m.box([-halfW * 0.9, yAxle + b.wheelR * 0.42, 0], [0.09, 0.1, L * 0.44], M.plastic);
+  m.box([halfW * 0.92, yBotSill() + 0.02, 0], [0.09, 0.12, L * 0.44], M.plastic);
+  m.box([-halfW * 0.92, yBotSill() + 0.02, 0], [0.09, 0.12, L * 0.44], M.plastic);
   // floor pan + rear diffuser block
-  m.box([0, yAxle - b.wheelR * 0.12, -L * 0.05], [W * 0.62, 0.09, L * 0.52], M.steel);
-  m.box([0, yAxle - b.wheelR * 0.18, -L * 0.4], [W * 0.5, 0.12, L * 0.14], M.carbon);
+  m.box([0, yAxle - b.wheelR * 0.1, -L * 0.04], [W * 0.54, 0.07, L * 0.46], M.plastic);
+  m.box([0, yAxle - b.wheelR * 0.14, -L * 0.4], [W * 0.44, 0.1, L * 0.12], M.carbon);
   // hood bulge + shut lines
-  m.box([0, yAxle + H * 0.99, L * 0.2], [W * 0.5, 0.05, L * 0.16], M.paint);
-  m.box([0, yAxle + H * 0.72, L * 0.09], [W * 0.9, 0.012, 0.02], M.paintDark);
-  m.box([0, yAxle + H * 0.72, -L * 0.3], [W * 0.88, 0.012, 0.02], M.paintDark);
+  m.box([0, yG + H * 0.99, L * 0.2], [W * 0.5, 0.05, L * 0.16], M.paint);
+  m.box([0, yG + H * 0.72, L * 0.09], [W * 0.9, 0.012, 0.02], M.paintDark);
+  m.box([0, yG + H * 0.72, -L * 0.3], [W * 0.88, 0.012, 0.02], M.paintDark);
 
   /* ------------------------------------------------ greenhouse */
   if (!openTop) {
     // glass shell (slightly narrower than the body so the pillars stand out)
-    m.extrude(cabinProfile(b), W * 0.8, M.glass, [0, 0, 0], [0, -Math.PI / 2, 0], 0.02);
+    const cab2 = cabinProfile(b);
+    m.extrude(cab2, W * 0.8, M.glass, [0, 0, 0], [0, -Math.PI / 2, 0], 0.02);
+    const CG = cab2.userData;
+    const cabMid = (CG.roofF + CG.roofR) / 2;
     // roof skin: a panel sitting on top of the greenhouse so the glass stays visible
-    m.box([0, yAxle + H + cab * 0.9, -L * 0.06], [W * 0.84, 0.07, L * 0.24], M.paint);
-    m.box([0, yAxle + H + cab * 0.94, -L * 0.06], [W * 0.6, 0.03, L * 0.2], M.paintDark);
+    m.box([0, CG.yTop + 0.045, cabMid], [W * 0.88, 0.09, CG.roofF - CG.roofR + 0.08], M.paint);
+    m.box([0, CG.yTop + 0.1, cabMid], [W * 0.62, 0.03, CG.roofF - CG.roofR - 0.04], M.paintDark);
     // A / B / C pillars
     for (const sx of [1, -1]) {
-      m.box([sx * W * 0.4, yAxle + H + cab * 0.46, L * 0.045], [0.07, cab * 1.02, 0.07], M.paintDark, [-0.32, 0, 0]);
-      m.box([sx * W * 0.4, yAxle + H + cab * 0.44, -L * 0.13], [0.06, cab * 0.95, 0.06], M.paintDark);
-      m.box([sx * W * 0.4, yAxle + H + cab * 0.4, -L * 0.28], [0.07, cab * 0.95, 0.07], M.paintDark, [0.28, 0, 0]);
+      m.box([sx * W * 0.4, (CG.y0 + CG.yTop) / 2, (CG.cowl + CG.roofF) / 2],
+        [0.075, 0.075, Math.hypot(CG.roofF - CG.cowl, cab) * 1.06], M.paintDark, [Math.atan2(-cab, CG.roofF - CG.cowl), 0, 0]);
+      m.box([sx * W * 0.4, (CG.y0 + CG.yTop) / 2, cabMid], [0.06, cab * 0.98, 0.06], M.paintDark);
+      m.box([sx * W * 0.4, (CG.y0 + CG.yTop) / 2, (CG.roofR + CG.rear) / 2],
+        [0.085, 0.085, Math.hypot(CG.rear - CG.roofR, cab) * 1.06], M.paintDark, [Math.atan2(cab, CG.rear - CG.roofR), 0, 0]);
     }
     // gutter rails
-    m.box([halfW * 0.8, yAxle + H + cab * 0.9, -L * 0.13], [0.035, 0.035, L * 0.34], M.chrome);
-    m.box([-halfW * 0.8, yAxle + H + cab * 0.9, -L * 0.13], [0.035, 0.035, L * 0.34], M.chrome);
+    m.box([halfW * 0.82, CG.yTop + 0.01, cabMid], [0.04, 0.04, CG.roofF - CG.roofR], M.chrome);
+    m.box([-halfW * 0.82, CG.yTop + 0.01, cabMid], [0.04, 0.04, CG.roofF - CG.roofR], M.chrome);
   }
 
   /* ------------------------------------------------ doors */
   for (const sx of [1, -1]) {
     const door = roundedRect(L * 0.3, H * 0.72, 0.05);
-    m.extrude(door, 0.05, M.paint, [sx * (halfW + 0.005), yAxle + H * 0.55, -L * 0.02], [0, -sx * Math.PI / 2, 0], 0.015);
+    m.extrude(door, 0.05, M.paint, [sx * (halfW + 0.005), yG + H * 0.55, -L * 0.02], [0, -sx * Math.PI / 2, 0], 0.015);
     // window frame + handle + hinge crease
-    m.box([sx * (halfW + 0.02), yAxle + H * 0.94, -L * 0.02], [0.02, 0.025, L * 0.28], M.paintDark);
-    m.box([sx * (halfW + 0.045), yAxle + H * 0.62, L * 0.07], [0.05, 0.05, 0.16], M.chrome);
-    m.box([sx * (halfW + 0.016), yAxle + H * 0.2, -L * 0.16], [0.02, 0.02, L * 0.3], M.paintDark);
+    m.box([sx * (halfW + 0.02), yG + H * 0.94, -L * 0.02], [0.02, 0.025, L * 0.28], M.paintDark);
+    m.box([sx * (halfW + 0.045), yG + H * 0.62, L * 0.07], [0.05, 0.05, 0.16], M.chrome);
+    m.box([sx * (halfW + 0.018), yBotSill() + 0.05, -L * 0.05], [0.02, 0.02, L * 0.36], M.paintDark);
     // side mirror on a stalk
-    m.box([sx * (halfW + 0.14), yAxle + H + cab * 0.44, L * 0.1], [0.12, 0.1, 0.055], M.paintDark);
-    m.box([sx * (halfW + 0.05), yAxle + H + cab * 0.42, L * 0.105], [0.14, 0.028, 0.028], M.plastic);
+    m.box([sx * (halfW + 0.15), yBelt + cab * 0.26, L * (b.cowl ?? 0.18) - 0.02], [0.13, 0.11, 0.06], M.paintDark);
+    m.box([sx * (halfW + 0.05), yBelt + cab * 0.26, L * (b.cowl ?? 0.18) - 0.02], [0.14, 0.03, 0.03], M.plastic);
   }
 
   /* ------------------------------------------------ front end */
   // bumper (rounded bar across the car)
-  m.extrude(roundedRect(L * 0.16, H * 0.5, 0.06), W * 0.96, M.plastic, [0, yAxle + H * 0.34, L * 0.49], [0, Math.PI / 2, 0], 0.03);
-  m.box([0, yAxle + H * 0.2, L * 0.52], [W * 0.42, 0.09, 0.09], M.steel);
+  m.extrude(roundedRect(0.15, H * 0.26, 0.07), W * 0.92, M.plastic, [0, yG + H * 0.24, L * 0.483], [0, Math.PI / 2, 0], 0.03);
+  m.box([0, yG + H * 0.18, L * 0.505], [W * 0.42, 0.09, 0.07], M.steel);
   // grille + badge
-  m.box([0, yAxle + H * 0.6, L * 0.492], [W * 0.46, H * 0.2, 0.035], M.chrome);
-  m.box([0, yAxle + H * 0.6, L * 0.505], [W * 0.42, H * 0.15, 0.02], M.plastic);
-  m.box([0, yAxle + H * 0.78, L * 0.5], [0.16, 0.09, 0.02], M.chrome);
+  m.box([0, yG + H * 0.56, L * 0.486], [W * 0.44, H * 0.13, 0.035], M.chrome);
+  m.box([0, yG + H * 0.56, L * 0.5], [W * 0.4, H * 0.1, 0.02], M.plastic);
+  m.box([0, yG + H * 0.8, L * 0.502], [0.16, 0.09, 0.02], M.chrome);
   // headlight clusters: housing + two lenses each
   for (const sx of [1, -1]) {
-    m.extrude(roundedRect(0.1, H * 0.22, 0.04), W * 0.3, M.plastic, [sx * W * 0.31, yAxle + H * 0.66, L * 0.487], [0, Math.PI / 2, 0], 0.02);
+    m.extrude(roundedRect(0.09, H * 0.16, 0.04), W * 0.28, M.plastic, [sx * W * 0.315, yG + H * 0.6, L * 0.484], [0, Math.PI / 2, 0], 0.02);
     for (let k = 0; k < 2; k++) {
-      m.sphere([sx * W * (0.23 + k * 0.16), yAxle + H * 0.66, L * 0.497], 0.055, M.lightFront, 2, [1, 1, 0.5]);
-      m.cylinder([sx * W * (0.23 + k * 0.16), yAxle + H * 0.66, L * 0.503], 0.045, 0.05, 0.02, M.chrome, 12, [Math.PI / 2, 0, 0]);
+      m.sphere([sx * W * (0.26 + k * 0.15), yG + H * 0.6, L * 0.494], 0.055, M.lightFront, 2, [1, 1, 0.55]);
+      m.cylinder([sx * W * (0.26 + k * 0.15), yG + H * 0.6, L * 0.5], 0.045, 0.05, 0.02, M.chrome, 12, [Math.PI / 2, 0, 0]);
     }
-    m.box([sx * halfW * 0.94, yAxle + H * 0.5, L * 0.47], [0.06, 0.07, 0.05], M.lampAmber);
+    m.box([sx * halfW * 0.94, yG + H * 0.5, L * 0.47], [0.06, 0.07, 0.05], M.lampAmber);
     // fog lamp
-    m.cylinder([sx * W * 0.3, yAxle + H * 0.24, L * 0.52], 0.05, 0.05, 0.03, M.lightFront, 12, [Math.PI / 2, 0, 0]);
+    m.cylinder([sx * W * 0.3, yG + H * 0.22, L * 0.505], 0.05, 0.05, 0.03, M.lightFront, 12, [Math.PI / 2, 0, 0]);
   }
 
   /* ------------------------------------------------ rear end */
-  m.extrude(roundedRect(L * 0.14, H * 0.44, 0.05), W * 0.96, M.plastic, [0, yAxle + H * 0.32, -L * 0.49], [0, Math.PI / 2, 0], 0.03);
+  m.extrude(roundedRect(0.13, H * 0.24, 0.06), W * 0.92, M.plastic, [0, yG + H * 0.26, -L * 0.483], [0, Math.PI / 2, 0], 0.03);
   for (const sx of [1, -1]) {
-    m.extrude(roundedRect(0.09, H * 0.26, 0.035), W * 0.26, M.paintDark, [sx * W * 0.3, yAxle + H * 0.66, -L * 0.492], [0, Math.PI / 2, 0], 0.02);
-    m.box([sx * W * 0.3, yAxle + H * 0.7, -L * 0.503], [W * 0.2, H * 0.12, 0.025], M.lightRear);
-    m.box([sx * W * 0.3, yAxle + H * 0.5, -L * 0.503], [W * 0.12, H * 0.06, 0.025], M.lampAmber);
+    m.extrude(roundedRect(0.09, H * 0.26, 0.035), W * 0.26, M.paintDark, [sx * W * 0.3, yG + H * 0.66, -L * 0.492], [0, Math.PI / 2, 0], 0.02);
+    m.box([sx * W * 0.3, yG + H * 0.7, -L * 0.503], [W * 0.2, H * 0.12, 0.025], M.lightRear);
+    m.box([sx * W * 0.3, yG + H * 0.5, -L * 0.503], [W * 0.12, H * 0.06, 0.025], M.lampAmber);
   }
-  m.box([0, yAxle + H * 0.44, -L * 0.5], [W * 0.24, H * 0.1, 0.03], M.lightRear);
+  m.box([0, yG + H * 0.44, -L * 0.5], [W * 0.24, H * 0.1, 0.03], M.lightRear);
   // exhaust tips + licence shelf
   for (const sx of [1, -1]) {
     m.cylinder([sx * W * 0.28, yAxle + 0.06, -L * 0.5], 0.05, 0.045, 0.16, M.chrome, 12, [Math.PI / 2, 0, 0]);
   }
-  m.box([0, yAxle + H * 0.3, -L * 0.502], [W * 0.3, H * 0.16, 0.02], M.plastic);
+  m.box([0, yG + H * 0.3, -L * 0.502], [W * 0.3, H * 0.16, 0.02], M.plastic);
 
   /* ------------------------------------------------ wheel arch flares */
   for (const sx of [1, -1]) {
     for (const sz of [1, -1]) {
-      m.torus([sx * halfW * 0.93, yAxle, sz * L * 0.31], b.wheelR * 1.12, 0.05, M.plastic, [0, Math.PI / 2, 0], 6, 14);
+      m.torus([sx * halfW * 0.93, yAxle, sz * L * 0.31], b.wheelR * 1.14, 0.055, M.plastic, [0, Math.PI / 2, 0], 6, 14, Math.PI);
       // brake disc + caliper ride on the axle, visible through the arch
       m.cylinder([sx * halfW * 0.62, yAxle, sz * L * 0.31], b.wheelR * 0.5, b.wheelR * 0.5, 0.04, M.steel, 18, [Math.PI / 2, 0, 0]);
       m.box([sx * halfW * 0.62, yAxle + b.wheelR * 0.28, sz * L * 0.31 - 0.05], [0.07, 0.14, 0.12], M.lightRear);
@@ -251,61 +273,61 @@ export function buildVehicleBody(variantIndex, paintOverride) {
   /* ------------------------------------------------ interior */
   if (!openTop) {
     for (const sz of [1, -0.4]) {
-      m.extrude(roundedRect(L * 0.16, cab * 0.7, 0.05), W * 0.22, M.interior, [W * 0.2, yAxle + H * 0.95, -L * 0.06 * sz], [0, -Math.PI / 2, 0], 0.02);
-      m.box([W * 0.2, yAxle + H + cab * 0.6, -L * 0.12], [W * 0.2, cab * 0.34, 0.06], M.interior);
+      m.extrude(roundedRect(L * 0.16, cab * 0.7, 0.05), W * 0.22, M.interior, [W * 0.2, yG + H * 0.95, -L * 0.06 * sz], [0, -Math.PI / 2, 0], 0.02);
+      m.box([W * 0.2, yBelt + cab * 0.6, -L * 0.12], [W * 0.2, cab * 0.34, 0.06], M.interior);
     }
-    m.box([-W * 0.2, yAxle + H * 0.95, -L * 0.06], [W * 0.2, cab * 0.6, L * 0.16], M.interior);
+    m.box([-W * 0.2, yG + H * 0.95, -L * 0.06], [W * 0.2, cab * 0.6, L * 0.16], M.interior);
   }
-  m.box([0, yAxle + H * 1.02, L * 0.1], [W * 0.68, H * 0.16, L * 0.07], M.plastic);
-  m.box([0, yAxle + H * 1.06, L * 0.11], [W * 0.5, H * 0.05, 0.03], M.interior);
-  m.torus([W * 0.2, yAxle + H * 1.05, L * 0.09], 0.12, 0.022, M.plastic, [-0.55, 0, 0], 6, 16);
-  m.cylinder([W * 0.2, yAxle + H * 0.96, L * 0.12], 0.03, 0.03, 0.16, M.plastic, 8, [-0.55, 0, 0]);
+  m.box([0, yG + H * 1.02, L * 0.1], [W * 0.68, H * 0.16, L * 0.07], M.plastic);
+  m.box([0, yG + H * 1.06, L * 0.11], [W * 0.5, H * 0.05, 0.03], M.interior);
+  m.torus([W * 0.2, yG + H * 1.05, L * 0.09], 0.12, 0.022, M.plastic, [-0.55, 0, 0], 6, 16);
+  m.cylinder([W * 0.2, yG + H * 0.96, L * 0.12], 0.03, 0.03, 0.16, M.plastic, 8, [-0.55, 0, 0]);
 
   /* ------------------------------------------------ variant specifics */
   if (isTruck) {
-    m.box([0, yAxle + H * 0.92, -L * 0.3], [W * 0.82, 0.06, L * 0.34], M.plastic);
-    for (const sx of [1, -1]) m.box([sx * W * 0.42, yAxle + H * 1.06, -L * 0.3], [0.07, 0.26, L * 0.34], M.paint);
-    m.box([0, yAxle + H * 1.06, -L * 0.47], [W * 0.86, 0.26, 0.07], M.paint);
-    m.box([0, yAxle + H * 0.98, -L * 0.47], [W * 0.6, 0.05, 0.04], M.chrome);
+    m.box([0, yG + H * 0.92, -L * 0.3], [W * 0.82, 0.06, L * 0.34], M.plastic);
+    for (const sx of [1, -1]) m.box([sx * W * 0.42, yG + H * 1.06, -L * 0.3], [0.07, 0.26, L * 0.34], M.paint);
+    m.box([0, yG + H * 1.06, -L * 0.47], [W * 0.86, 0.26, 0.07], M.paint);
+    m.box([0, yG + H * 0.98, -L * 0.47], [W * 0.6, 0.05, 0.04], M.chrome);
     // roll bar behind the cab
-    for (const sx of [1, -1]) m.cylinder([sx * W * 0.32, yAxle + H + cab * 0.7, -L * 0.18], 0.04, 0.04, cab * 1.1, M.steel, 10);
-    m.cylinder([0, yAxle + H + cab * 1.24, -L * 0.18], 0.04, 0.04, W * 0.66, M.steel, 10, [0, 0, Math.PI / 2]);
+    for (const sx of [1, -1]) m.cylinder([sx * W * 0.32, yBelt + cab * 0.7, -L * 0.18], 0.04, 0.04, cab * 1.1, M.steel, 10);
+    m.cylinder([0, yBelt + cab * 1.24, -L * 0.18], 0.04, 0.04, W * 0.66, M.steel, 10, [0, 0, Math.PI / 2]);
     // roof-mounted lamps
-    for (const sx of [-0.24, 0, 0.24]) m.box([sx * W, yAxle + H + cab * 1.06, L * 0.02], [0.14, 0.06, 0.07], M.lampAmber);
+    for (const sx of [-0.24, 0, 0.24]) m.box([sx * W, yBelt + cab * 1.06, L * 0.02], [0.14, 0.06, 0.07], M.lampAmber);
   }
   if (isSuv || isMonster) {
-    m.box([0, yAxle + H + cab * 0.92, -L * 0.06], [W * 0.56, 0.05, L * 0.32], M.steel);
-    for (const sx of [1, -1]) m.box([sx * W * 0.26, yAxle + H + cab * 0.85, -L * 0.06], [0.045, 0.1, L * 0.3], M.steel);
-    m.extrude(roundedRect(L * 0.2, 0.16, 0.05), W * 0.5, M.plastic, [0, yAxle + H + cab * 1.02, -L * 0.06], [0, -Math.PI / 2, 0], 0.03);
+    m.box([0, yBelt + cab * 0.92, -L * 0.06], [W * 0.56, 0.05, L * 0.32], M.steel);
+    for (const sx of [1, -1]) m.box([sx * W * 0.26, yBelt + cab * 0.85, -L * 0.06], [0.045, 0.1, L * 0.3], M.steel);
+    m.extrude(roundedRect(L * 0.2, 0.16, 0.05), W * 0.5, M.plastic, [0, yBelt + cab * 1.02, -L * 0.06], [0, -Math.PI / 2, 0], 0.03);
     // snorkel intake
-    m.cylinder([halfW * 0.92, yAxle + H * 1.1, L * 0.16], 0.07, 0.07, cab * 1.5, M.plastic, 12);
-    m.box([halfW * 0.92, yAxle + H + cab * 1.2, L * 0.16], [0.18, 0.14, 0.2], M.plastic);
+    m.cylinder([halfW * 0.92, yG + H * 1.1, L * 0.16], 0.07, 0.07, cab * 1.5, M.plastic, 12);
+    m.box([halfW * 0.92, yBelt + cab * 1.2, L * 0.16], [0.18, 0.14, 0.2], M.plastic);
   }
   if (isBuggy) {
     for (const sx of [1, -1]) {
-      m.cylinder([sx * W * 0.33, yAxle + H + cab * 0.7, -L * 0.08], 0.04, 0.04, cab * 1.9, M.steel, 10, [0.22 * sx, 0, 0]);
-      m.cylinder([sx * W * 0.3, yAxle + H + cab * 0.35, L * 0.16], 0.035, 0.035, cab * 1.2, M.steel, 10, [0.6, 0, 0]);
+      m.cylinder([sx * W * 0.33, yBelt + cab * 0.7, -L * 0.08], 0.04, 0.04, cab * 1.9, M.steel, 10, [0.22 * sx, 0, 0]);
+      m.cylinder([sx * W * 0.3, yBelt + cab * 0.35, L * 0.16], 0.035, 0.035, cab * 1.2, M.steel, 10, [0.6, 0, 0]);
     }
-    m.cylinder([0, yAxle + H + cab * 1.6, -L * 0.08], 0.04, 0.04, W * 0.7, M.steel, 10, [0, 0, Math.PI / 2]);
-    m.cylinder([0, yAxle + H + cab * 1.2, -L * 0.3], 0.04, 0.04, W * 0.66, M.steel, 10, [0, 0, Math.PI / 2]);
-    m.box([0, yAxle + H * 1.04, L * 0.24], [W * 0.66, 0.05, L * 0.12], M.carbon);
-    for (const sx of [-0.2, 0.2]) m.box([sx * W, yAxle + H * 0.72, -L * 0.34], [0.1, 0.5, 0.08], M.steel);
+    m.cylinder([0, yBelt + cab * 1.6, -L * 0.08], 0.04, 0.04, W * 0.7, M.steel, 10, [0, 0, Math.PI / 2]);
+    m.cylinder([0, yBelt + cab * 1.2, -L * 0.3], 0.04, 0.04, W * 0.66, M.steel, 10, [0, 0, Math.PI / 2]);
+    m.box([0, yG + H * 1.04, L * 0.24], [W * 0.66, 0.05, L * 0.12], M.carbon);
+    for (const sx of [-0.2, 0.2]) m.box([sx * W, yG + H * 0.72, -L * 0.34], [0.1, 0.5, 0.08], M.steel);
   }
   if (isMonster) {
     for (const sx of [1, -1]) {
-      m.cylinder([sx * W * 0.42, yAxle + H * 0.8, L * 0.28], 0.06, 0.06, 0.42, M.chrome, 12);
-      m.box([sx * W * 0.46, yAxle + H * 0.62, L * 0.28], [0.12, 0.36, 0.12], M.steel);
+      m.cylinder([sx * W * 0.42, yG + H * 0.8, L * 0.28], 0.06, 0.06, 0.42, M.chrome, 12);
+      m.box([sx * W * 0.46, yG + H * 0.62, L * 0.28], [0.12, 0.36, 0.12], M.steel);
     }
-    m.extrude(roundedRect(L * 0.5, 0.1, 0.04), W * 0.9, M.chrome, [0, yAxle + H * 1.08, L * 0.1], [0, Math.PI / 2, 0], 0.02);
-    for (let k = -2; k <= 2; k++) m.box([k * W * 0.16, yAxle + H * 1.16, L * 0.1], [0.1, 0.06, 0.06], M.lightFront);
+    m.extrude(roundedRect(L * 0.5, 0.1, 0.04), W * 0.9, M.chrome, [0, yG + H * 1.08, L * 0.1], [0, Math.PI / 2, 0], 0.02);
+    for (let k = -2; k <= 2; k++) m.box([k * W * 0.16, yG + H * 1.16, L * 0.1], [0.1, 0.06, 0.06], M.lightFront);
   }
   // spoilers
   if (variantIndex === 0 || variantIndex === 3) {
-    m.extrude(roundedRect(L * 0.1, 0.05, 0.02), W * 0.66, M.carbon, [0, yAxle + H + cab * 0.62, -L * 0.4], [0, Math.PI / 2, 0], 0.015);
-    for (const sx of [1, -1]) m.box([sx * W * 0.26, yAxle + H + cab * 0.42, -L * 0.4], [0.05, 0.22, 0.09], M.carbon);
+    m.extrude(roundedRect(L * 0.1, 0.05, 0.02), W * 0.66, M.carbon, [0, yBelt + cab * 0.62, -L * 0.4], [0, Math.PI / 2, 0], 0.015);
+    for (const sx of [1, -1]) m.box([sx * W * 0.26, yBelt + cab * 0.42, -L * 0.4], [0.05, 0.22, 0.09], M.carbon);
   }
   // badges / decals strip along the doors
-  for (const sx of [1, -1]) m.box([sx * (halfW + 0.03), yAxle + H * 0.78, -L * 0.02], [0.01, 0.09, L * 0.2], M.paintDark);
+  for (const sx of [1, -1]) m.box([sx * (halfW + 0.03), yG + H * 0.78, -L * 0.02], [0.01, 0.09, L * 0.2], M.paintDark);
   return m;
 }
 

@@ -458,6 +458,100 @@ for (const p of ['coin', 'fuel_can', 'gate', 'fence', 'barn', 'hay_bale', 'windm
   ok(gate.size.x > 4 || gate.size.z > 4, `checkpoint gate spans the track (${Math.max(gate.size.x, gate.size.z).toFixed(1)} m)`);
 }
 
+/* ============================================================== references */
+section('Reference integrity (no 404s / no missing DOM ids)');
+{
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const srcDir = 'src';
+  const files = fs.readdirSync(srcDir).filter((f) => f.endsWith('.js')).map((f) => path.join(srcDir, f));
+  files.push('index.html');
+  const blob = files.map((f) => ({ f, text: fs.readFileSync(f, 'utf8') }));
+
+  // 1. every asset path referenced from code or markup exists on disk
+  const refs = new Map();
+  for (const { f, text } of blob) {
+    for (const mt of text.matchAll(/[`'"]\/?\b(Assets\/[^`'"${]+)\$\{([^}]*)\}([^`'"$]*)[`'"]/g)) {
+      refs.set(`${mt[1]}*${mt[3]}`, { f, template: true, dir: mt[1].replace(/[^/]*$/, '') });
+    }
+    for (const mt of text.matchAll(/[`'"]\/?\b(Assets\/[A-Za-z0-9_\-.\/]+)[`'"]/g)) {
+      refs.set(mt[1], { f, template: false });
+    }
+  }
+  let statics = 0, templates = 0;
+  for (const [ref, info] of refs) {
+    if (info.template) {
+      templates++;
+      const tail = ref.slice(ref.indexOf('*') + 1);
+      const ext = tail.includes('.') ? tail.slice(tail.lastIndexOf('.')) : '';
+      const okDir = fs.existsSync(info.dir) && fs.statSync(info.dir).isDirectory();
+      const n = okDir ? fs.readdirSync(info.dir).filter((x) => x.endsWith(ext)).length : 0;
+      ok(okDir && n > 0, `${info.f}: ${ref} -> ${n} matching files in ${info.dir}`);
+    } else {
+      statics++;
+      ok(fs.existsSync(resolve(ref)), `${info.f}: ${ref} exists`);
+    }
+  }
+  ok(statics >= 25 && templates >= 6, `${statics} static + ${templates} templated asset references checked`);
+
+  // 1b. per-world and per-content asset coverage
+  for (const w of WORLDS) {
+    ok(existsSync(resolve(`Assets/Music/${w.id}_loop.wav`)), `music track for ${w.id}`);
+    const mapSrc = fs.readFileSync('src/scenery.js', 'utf8');
+    const map = mapSrc.match(/const kinds = this\.world\.props\.map\(\(p\) => \{\s*const url = \{([^}]*)\}/);
+    const table = {};
+    if (map) for (const kv of map[1].matchAll(/([a-zA-Z_]+):\s*'([a-z_]+\.glb)'/g)) table[kv[1]] = kv[2];
+    for (const p of w.props) {
+      ok(!!table[p] && existsSync(resolve(`Assets/Environments/${table[p]}`)), `prop "${p}" (${w.id}) has a model`);
+    }
+    for (const t of w.vegetation.trees) {
+      ok(existsSync(resolve(`Assets/Trees/${['oak', 'pine', 'birch', 'palm', 'autumn', 'dead'][t]}.glb`)),
+        `tree ${t} for ${w.id}`);
+    }
+  }
+  const iconNames = new Set();
+  for (const { text } of blob) {
+    for (const mt of text.matchAll(/icon: '([a-z0-9_-]+)'/g)) iconNames.add(mt[1]);
+    for (const mt of text.matchAll(/icon\( ' ?([a-z0-9_-]+)' \)/g)) iconNames.add(mt[1]);
+    for (const mt of text.matchAll(/icon\('([a-z0-9_-]+)'\)/g)) iconNames.add(mt[1]);
+    for (const mt of text.matchAll(/Assets\/Icons\/([a-z0-9_-]+)\.png/g)) iconNames.add(mt[1]);
+  }
+  for (const n of iconNames) ok(existsSync(resolve(`Assets/Icons/${n}.png`)), `icon "${n}" exists`);
+  const sfxFiles = fs.readdirSync('Assets/Sounds').map((x) => x.replace(/\.wav$/, ''));
+  const sfxUsed = new Set();
+  for (const { text } of blob) for (const mt of text.matchAll(/audio\.play\(\s*'([a-z0-9_]+)'/g)) sfxUsed.add(mt[1]);
+  for (const n of sfxUsed) ok(sfxFiles.includes(n), `sfx "${n}" exists`);
+  ok(sfxUsed.size >= 8, `${sfxUsed.size} distinct sfx names referenced, all present in Assets/Sounds`);
+
+
+  // 2. every DOM id the code touches exists in index.html
+  const html = fs.readFileSync('index.html', 'utf8');
+  const ids = new Set([...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
+  const wanted = new Set();
+  for (const { text } of blob) {
+    for (const mt of text.matchAll(/getElementById\(\s*['"]([a-zA-Z0-9_-]+)['"]/g)) wanted.add(mt[1]);
+    for (const mt of text.matchAll(/\$\(\s*['"]([a-zA-Z0-9_-]+)['"]\s*\)/g)) wanted.add(mt[1]);
+    for (const mt of text.matchAll(/\$id\(\s*['"]([a-zA-Z0-9_-]+)['"]/g)) wanted.add(mt[1]);
+    for (const mt of text.matchAll(/ui\.show\(\s*['"]([a-zA-Z0-9_-]+)['"]/g)) wanted.add(`screen-${mt[1]}`);
+    for (const mt of text.matchAll(/this\.show\(\s*['"]([a-zA-Z0-9_-]+)['"]/g)) wanted.add(`screen-${mt[1]}`);
+    for (const mt of text.matchAll(/data-back="([a-zA-Z0-9_-]+)"/g)) wanted.add(`screen-${mt[1]}`);
+  }
+  const missing = [...wanted].filter((id) => !ids.has(id));
+  ok(missing.length === 0, `${wanted.size} DOM ids referenced, missing: ${missing.join(', ') || 'none'}`);
+
+  // 3. screens the UI can show
+  for (const s of ['loading', 'main', 'worlds', 'stages', 'garage', 'settings', 'achievements', 'stats', 'daily', 'hud']) {
+    ok(ids.has(`screen-${s}`), `screen-${s} present`);
+  }
+  ok(ids.has('touch-controls') && ids.has('hud-fps'), 'touch controls + FPS overlay present');
+
+  // 4. css variables / classes the UI injects exist in the stylesheet
+  const css = fs.readFileSync('src/style.css', 'utf8');
+  for (const cls of ['toast', 'screen', 'hud', 'garage-tabs', 'upgrade-row', 'loading-bar']) {
+    ok(css.includes(cls), `style.css defines .${cls}`);
+  }
+}
+
 /* ============================================================== report */
 console.log(`\n${'\u2550'.repeat(46)}`);
 console.log(`  BECETTI HILL ADVENTURE — ${pass} passed, ${fail} failed`);

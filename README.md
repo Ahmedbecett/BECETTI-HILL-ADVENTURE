@@ -14,7 +14,10 @@ garage with upgrades/customisation, dynamic weather and a full save/progression 
 npm install
 npm run assets     # (optional) re-bake the whole Assets/ library from src/models.js + src/textures.js
 npm run dev        # dev server on 0.0.0.0:5173 – open it in a browser
-npm run test       # headless smoke test: 287 assertions (physics, terrain, data, saves, GLBs)
+npm run test           # headless smoke test: 412 assertions (physics, terrain, data, saves, GLBs)
+npm run check          # module-evaluation check for all 15 runtime modules, then the smoke test
+npm run preview-assets # offline PNG previews of the cars / nature set into previews/
+npm run icons          # redraw the authored UI icons (Assets/Icons/globe.png)
 npm run build      # production bundle into dist/ (Assets/ copied alongside)
 npm run preview    # serve the production build
 ```
@@ -31,6 +34,10 @@ D-pad balance, Start to pause.
 | `src/textures.js` | Procedural **PBR** texture factory (albedo / normal / roughness) — terrain, rock, bark, leaves, mud, sand, snow, lava, tyre tread, metal, wood, carbon, glass, paint, sprites. Pure JS so it runs in Node at build time and in the browser. |
 | `src/models.js` | All original geometry: 5 detailed cars, 6 tree species, rocks, grass tufts, bushes, flowers, cactus, coins, fuel cans, fences, gates, barns, hay, windmill, tractor, flags. |
 | `tools/generate-assets.mjs` | Bakes `Assets/` (≈35 MB of `.glb`, `.png`, `.wav`). |
+| `tools/render-preview.mjs` | Offline **software rasteriser** (no GPU / no browser): loads the baked GLBs through `GLTFLoader` and writes `previews/*.png` — every car assembled with its four wheels, a nature strip (tree, rock, bush, 220 grass tufts) and a wheel close-up. Used to eyeball silhouette, proportions and materials. |
+| `tools/make-icon.mjs` | Draws the few UI icons the icon pack has no glyph for (`Assets/Icons/globe.png`) in the same 40 px flat-with-outline style. |
+| `tools/module-check.mjs` | Evaluates every runtime module under the DOM stub — catches bad import specifiers, missing exports and top-level typos that would otherwise only surface in the browser. |
+| `tools/smoke-test.mjs` | 412 headless assertions: utilities, data, saves, terrain, physics, asset library, model builders, GLB round-trip, and reference integrity (every asset path / DOM id / CSS class the code touches). |
 | `src/data.js` | Worlds, stages, upgrades, paints, rims, achievements, daily challenges, quality presets, save defaults, `carStats()`. |
 | `src/terrain.js` | Heightfield mountain terrain: streaming 120 m chunks, vertex-coloured splat PBR, surface classification (dirt/grass/mud/rock/sand/snow/ice) → traction. The mesh and the physics share one `heightAt()` source of truth. |
 | `src/sky.js` | Gradient sky shader (sun disc, haze, stars), hemisphere + directional sun with a shadow camera that follows the car, drifting cloud sprites, rain / snow / ash particle weather, fog. |
@@ -116,9 +123,18 @@ data (`src/data.js`), asset library and physics tuning values transfer unchanged
 
 ## 8. Verification
 
-`npm run test` runs 287 assertions headlessly, including: the terrain mesh matching the physics
+`npm run test` runs 412 assertions headlessly, including: the terrain mesh matching the physics
 heightfield sample-for-sample, chunk streaming/unloading, every world being drivable (distance,
 speed, wheel contact), braking to a stop, air-balance pitch, rollover detection, upgrades measurably
 changing top speed, distinct per-car behaviour, save round-trips, achievement/daily logic, and a
 GLTFLoader round-trip of every GLB verifying vertex counts, RGBA PBR material sets, real car
-dimensions and round wheels.
+dimensions, tyre roundness and wheel width along the axle. The last section is a **reference
+integrity** pass: every `Assets/...` string in `src/` and `index.html` (static and templated) must
+resolve to a file, every world's music track / prop model / tree model must exist, every icon and
+SFX name must exist, and every DOM id the UI touches (`$('btn-play')`, `ui.show('hud')`,
+`data-back`, `#touch-controls`, `#hud-fps`) must exist in `index.html` — which is how a broken
+achievement icon and a class of runtime 404s were caught without a browser.
+
+Model look is checked offline with `npm run preview-assets`, which rasterises the baked GLBs into
+`previews/` (gitignored) using a small z-buffer renderer, so silhouettes and proportions can be
+reviewed from the repository alone.

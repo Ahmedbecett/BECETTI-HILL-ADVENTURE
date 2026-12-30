@@ -66,8 +66,8 @@ export class ModelBuilder {
       this._mat(pos, rot));
   }
 
-  torus(pos, radius, tube, matIndex = 0, rot = [0, 0, 0], radial = 10, tubular = 20) {
-    return this._add(new THREE.TorusGeometry(radius, tube, radial, tubular), matIndex,
+  torus(pos, radius, tube, matIndex = 0, rot = [0, 0, 0], radial = 10, tubular = 20, arc = Math.PI * 2) {
+    return this._add(new THREE.TorusGeometry(radius, tube, radial, tubular, arc), matIndex,
       this._mat(pos, rot));
   }
 
