@@ -22,9 +22,10 @@ const UP = new THREE.Vector3(0, 1, 0);
 function gradientEnvTexture(world, renderer) {
   const size = 32;
   const data = new Uint8Array(size * size * 4);
-  const top = new THREE.Color(...world.sky.top);
-  const bot = new THREE.Color(...world.sky.bottom);
-  const sun = new THREE.Color(...world.sky.sun);
+  const norm = (a) => (a.some((v) => v > 1.5) ? a.map((v) => v / 255) : a);
+  const top = new THREE.Color(...norm(world.sky.top));
+  const bot = new THREE.Color(...norm(world.sky.bottom));
+  const sun = new THREE.Color(...norm(world.sky.sun));
   const c = new THREE.Color();
   for (let y = 0; y < size; y++) {
     const v = y / (size - 1);

@@ -49,7 +49,7 @@ function vehicleMaterials(v, paintOverride) {
   return [
     pbr('paint', hexToRGBA(paint), 0.28, 0.55),
     pbr('paintDark', hexToRGBA(v.paint2), 0.35, 0.4),
-    pbr('glass', hexToRGBA(v.glass), 0.08, 0.1, [0, 0, 0], { doubleSided: true }),
+    pbr('glass', hexToRGBA(v.glass), 0.08, 0.1, [0, 0, 0], { doubleSided: true, transparent: true, opacity: 0.42 }),
     pbr('tire', [0.05, 0.05, 0.055, 1], 0.92, 0),
     pbr('rim', [0.78, 0.8, 0.84, 1], 0.22, 0.95),
     pbr('chrome', [0.85, 0.87, 0.9, 1], 0.12, 1),
@@ -82,9 +82,9 @@ function roundedRect(w, h, r) {
  */
 function bodyProfile(b, opts) {
   const L = b.length;
-  const yBot = -b.ride - b.wheelR * 0.42;      // floor pan
+  const yBot = -b.ride + b.wheelR * 0.14;      // rocker line, above the axle
   const yBelt = -b.ride + b.height;            // shoulder / belt line
-  const rA = b.wheelR * 1.16;                  // arch radius
+  const rA = b.wheelR * 1.18;                  // arch radius
   const archFront = L * 0.31, archRear = -L * 0.31;
   const nose = L * 0.5, tail = -L * 0.5;
   const s = new THREE.Shape();
@@ -92,9 +92,9 @@ function bodyProfile(b, opts) {
   s.lineTo(tail, yBot);
   // bottom edge rear -> front, arching over each wheel
   s.lineTo(archRear - rA, yBot);
-  s.absarc(archRear, yBot + rA * 0.28, rA, Math.PI * 1.02, -0.02, true);
+  s.absarc(archRear, yBot, rA, Math.PI * 1.0, 0.0, true);
   s.lineTo(archFront - rA, yBot);
-  s.absarc(archFront, yBot + rA * 0.28, rA, Math.PI * 1.02, -0.02, true);
+  s.absarc(archFront, yBot, rA, Math.PI * 1.0, 0.0, true);
   s.lineTo(nose, yBot);
   // front bumper / nose
   s.lineTo(nose, yBelt * 0.52);
@@ -155,7 +155,7 @@ export function buildVehicleBody(variantIndex, paintOverride) {
   m.box([halfW * 0.9, yAxle + b.wheelR * 0.42, 0], [0.09, 0.1, L * 0.44], M.plastic);
   m.box([-halfW * 0.9, yAxle + b.wheelR * 0.42, 0], [0.09, 0.1, L * 0.44], M.plastic);
   // floor pan + rear diffuser block
-  m.box([0, yAxle + b.wheelR * 0.1, -L * 0.05], [W * 0.62, 0.09, L * 0.52], M.steel);
+  m.box([0, yAxle - b.wheelR * 0.12, -L * 0.05], [W * 0.62, 0.09, L * 0.52], M.steel);
   m.box([0, yAxle - b.wheelR * 0.18, -L * 0.4], [W * 0.5, 0.12, L * 0.14], M.carbon);
   // hood bulge + shut lines
   m.box([0, yAxle + H * 0.99, L * 0.2], [W * 0.5, 0.05, L * 0.16], M.paint);
@@ -189,8 +189,8 @@ export function buildVehicleBody(variantIndex, paintOverride) {
     m.box([sx * (halfW + 0.045), yAxle + H * 0.62, L * 0.07], [0.05, 0.05, 0.16], M.chrome);
     m.box([sx * (halfW + 0.016), yAxle + H * 0.2, -L * 0.16], [0.02, 0.02, L * 0.3], M.paintDark);
     // side mirror on a stalk
-    m.box([sx * (halfW + 0.16), yAxle + H + cab * 0.42, L * 0.1], [0.13, 0.09, 0.06], M.paintDark);
-    m.box([sx * (halfW + 0.07), yAxle + H + cab * 0.4, L * 0.11], [0.08, 0.03, 0.03], M.plastic);
+    m.box([sx * (halfW + 0.14), yAxle + H + cab * 0.44, L * 0.1], [0.12, 0.1, 0.055], M.paintDark);
+    m.box([sx * (halfW + 0.05), yAxle + H + cab * 0.42, L * 0.105], [0.14, 0.028, 0.028], M.plastic);
   }
 
   /* ------------------------------------------------ front end */

@@ -367,6 +367,16 @@ export class VehicleView {
   async _load(bodyLoader, wheelLoader, paintHex, rimIndex) {
     try {
       const body = await bodyLoader(this.def.id);
+      body.traverse((o) => {
+        if (o.isMesh && o.material && o.material.name === 'glass') {
+          o.material = o.material.clone();
+          o.material.transparent = true;
+          o.material.opacity = Math.min(o.material.opacity ?? 0.42, 0.55);
+          o.material.depthWrite = false;
+          o.material.side = THREE.DoubleSide;
+          o.renderOrder = 2;
+        }
+      });
       this.body = body;
       this.bodyGroup = new THREE.Group();
       this.bodyGroup.add(body);
@@ -378,9 +388,11 @@ export class VehicleView {
       if (paintHex) this.applyPaint(paintHex);
       const wheelGLB = await wheelLoader(this.def.id);
       const b = this.def.body;
+      // outer tyre faces sit flush with the body sides
+      const lat = Math.max(b.track / 2, b.width / 2 - b.wheelW * 0.55);
       const positions = [
-        [b.length * 0.31, -b.ride, b.track / 2], [b.length * 0.31, -b.ride, -b.track / 2],
-        [-b.length * 0.31, -b.ride, b.track / 2], [-b.length * 0.31, -b.ride, -b.track / 2],
+        [b.length * 0.31, -b.ride, lat], [b.length * 0.31, -b.ride, -lat],
+        [-b.length * 0.31, -b.ride, lat], [-b.length * 0.31, -b.ride, -lat],
       ];
       positions.forEach((p, i) => {
         const w = new THREE.Group();
@@ -414,7 +426,7 @@ export class VehicleView {
           coil.position.y = -rest * (0.12 + k * 0.1);
           g.add(coil);
         }
-        g.position.set(si < 2 ? b.length * 0.31 : -b.length * 0.31, -b.ride + rest, (si === 0 || si === 3) ? b.track / 2 : -b.track / 2);
+        g.position.set(si < 2 ? b.length * 0.31 : -b.length * 0.31, -b.ride + rest, (si === 0 || si === 3) ? lat : -lat);
         g.userData.top = -b.ride + rest;
         this.group.add(g);
         return g;

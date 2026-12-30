@@ -75,8 +75,8 @@ export class Sky {
 
     // sky dome
     this.uniforms = {
-      uTop: { value: new THREE.Color(...world.sky.top) },
-      uBottom: { value: new THREE.Color(...world.sky.bottom) },
+      uTop: { value: new THREE.Color(...world.sky.top.map((v) => v / 255)) },
+      uBottom: { value: new THREE.Color(...world.sky.bottom.map((v) => v / 255)) },
       uSunDir: { value: new THREE.Vector3(...world.sky.sunPos).normalize() },
       uSunColor: { value: new THREE.Color(...world.sky.sun) },
       uHaze: { value: 0.5 },
@@ -94,7 +94,7 @@ export class Sky {
     this.dome = dome;
     this.group.add(dome);
 
-    scene.fog = new THREE.FogExp2(new THREE.Color(...world.sky.fog.slice(1)), world.sky.fog[0]);
+    scene.fog = new THREE.FogExp2(new THREE.Color(...world.sky.fog.slice(1).map((v) => v / 255)), world.sky.fog[0]);
     this.baseFog = world.sky.fog[0];
 
     this._buildClouds();

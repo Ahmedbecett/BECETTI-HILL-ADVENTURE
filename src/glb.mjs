@@ -194,10 +194,13 @@ export function buildGLB(builder) {
     materials: builder.materials.map((m) => ({
       name: m.name || 'Material',
       pbrMetallicRoughness: {
-        baseColorFactor: m.color || [1, 1, 1, 1],
+        baseColorFactor: m.transparent
+          ? [m.color?.[0] ?? 1, m.color?.[1] ?? 1, m.color?.[2] ?? 1, m.opacity ?? 0.45]
+          : (m.color || [1, 1, 1, 1]),
         metallicFactor: m.metallic ?? 0,
         roughnessFactor: m.roughness ?? 0.8,
       },
+      ...(m.transparent ? { alphaMode: 'BLEND' } : {}),
       emissiveFactor: m.emissive || [0, 0, 0],
       doubleSided: !!m.doubleSided,
     })),
@@ -223,9 +226,17 @@ export function buildGLB(builder) {
   return Buffer.concat([header, jsonHeader, json, binHeader, bin]);
 }
 
+/**
+ * PBR material descriptor for the BECETTI pipeline.
+ * Accepts either 0..1 or 0..255 RGB(A) and always emits a legal glTF
+ * baseColorFactor (RGBA, 0..1) so loaders never see undefined alpha or
+ * out-of-range values (which render as white).
+ */
 export function pbr(name, color, roughness = 0.7, metallic = 0, emissive = [0, 0, 0], extra = {}) {
-  // glTF baseColorFactor must be RGBA — pad RGB inputs so loaders never see undefined alpha
-  const rgba = Array.isArray(color) ? (color.length === 4 ? color.slice() : [...color, 1]) : [1, 1, 1, 1];
+  let rgba = Array.isArray(color) ? (color.length === 4 ? color.slice() : [...color, 1]) : [1, 1, 1, 1];
   while (rgba.length < 4) rgba.push(1);
-  return { name, color: rgba, roughness, metallic, emissive: emissive || [0, 0, 0], ...extra };
+  if (rgba.slice(0, 3).some((c) => c > 1.5)) rgba = [rgba[0] / 255, rgba[1] / 255, rgba[2] / 255, rgba[3]];
+  let em = emissive || [0, 0, 0];
+  if (em.slice(0, 3).some((c) => c > 1.5)) em = [em[0] / 255, em[1] / 255, em[2] / 255];
+  return { name, color: rgba.map((v) => Math.max(0, Math.min(1, v))), roughness, metallic, emissive: em, ...extra };
 }
